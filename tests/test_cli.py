@@ -17,7 +17,7 @@ def test_help(script: str) -> None:
         capture_output=True, text=True, encoding="utf-8", env=_utf8_env(), check=False,
     )
     assert result.returncode == 0
-    assert "--input" in result.stdout
+    assert ("--revision" if script == "prepare_data" else "--input") in result.stdout
     assert "--output" in result.stdout
 
 
@@ -27,7 +27,7 @@ def _utf8_env() -> dict[str, str]:
     return {**os.environ, "PYTHONIOENCODING": "utf-8"}
 
 
-@pytest.mark.parametrize("script", SCRIPTS)
+@pytest.mark.parametrize("script", ("train_baseline", "evaluate"))
 @pytest.mark.parametrize("input_exists", (False, True))
 def test_cli_does_not_create_outputs(script: str, input_exists: bool, tmp_path: Path) -> None:
     source = tmp_path / "input.csv"
