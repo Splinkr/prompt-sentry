@@ -1,0 +1,46 @@
+# Escopo da PoC
+
+## Contexto e objetivo
+
+Projeto da disciplina SIN 323 — Inteligência Artificial, UFV, com apresentação
+prevista para 04/12/2026. Comparar alternativas de identificação de possíveis
+ataques de prompt injection antes do encaminhamento de conteúdo a uma LLM.
+
+O público principal é composto por estudantes, docentes e avaliadores. O ambiente
+de referência é Windows, Ryzen 7 2700X e 16 GB de RAM, com execução em CPU.
+A RX 580 não é necessária. Priorizar simplicidade e reprodutibilidade.
+
+## Primeira entrega
+
+- Ambiente isolado, estrutura modular e dependências básicas fixadas.
+- Interface Streamlit local com três modos e explicações de indisponibilidade.
+- Regras reais ilustrativas em português e inglês e decisão centralizada.
+- Contratos tipados para pontuações, classificação, decisão, estado e latência.
+- Adaptadores locais de baseline/Prompt Guard, contrato de LLM e CLIs preparadas.
+- Testes automatizados, documentação em português e Git exclusivamente local.
+
+Critérios de conclusão: testes de regras/pipeline/interface aprovados, ambiente
+consistente e servidor iniciando em localhost. Componentes ausentes devem ser
+explícitos, sem resultados fictícios. Revisão visual manual permanece recomendada
+quando a automação de navegador não estiver disponível.
+
+## Evolução prevista e exclusões
+
+Etapas futuras incluem dados reais, TF-IDF + Logistic Regression, avaliação do
+Prompt Guard em CPU e possível fine-tuning. Uma integração com LLM poderá permitir
+experimentos de sucesso de ataques, com protocolo definido e chamadas autorizadas.
+
+Esta entrega não inclui datasets grandes, pesos, treinamento, fine-tuning,
+instalação de Transformers, chamadas reais a LLMs, publicação no GitHub, hospedagem
+pública, autenticação, banco de dados ou infraestrutura distribuída.
+
+## Limitações
+
+As regras cobrem poucos padrões, podem falhar diante de reformulação/ofuscação e
+podem sinalizar citações benignas. Classificação de texto isolado não reproduz
+todo o contexto de uma aplicação com documentos, ferramentas e hierarquia de
+instruções. A PoC não fornece garantias de segurança de produção.
+
+Pontuações heurísticas não são probabilidades. Saídas de modelos exigem avaliação
+de eficácia e calibração próprias. Casos sintéticos de testes de software não
+substituem experimentos representativos e não constituem métricas de detecção.
