@@ -1,7 +1,7 @@
 # Opcional: não instalar na inicialização. O índice abaixo fornece PyTorch CPU.
 # Instale requirements.txt primeiro; este arquivo adiciona apenas Transformers.
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch>=2.6,<3
+torch==2.10.0+cpu
 transformers>=4.51,<5
 datasets>=3,<5
 accelerate>=1,<2
