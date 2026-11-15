@@ -3,11 +3,11 @@
 PoC de detecção de **prompt injection** para a disciplina **SIN 323 — Inteligência
 Artificial, UFV**, com apresentação prevista para **04/12/2026**. Compara ausência
 de proteção, regras e classificadores antes do eventual encaminhamento a uma LLM.
-A versão atual executa regras e um baseline TF-IDF + Logistic Regression treinado
-localmente em CPU, com avaliação final no dataset NeurAlchemy/core.
+A versão atual executa regras, um baseline TF-IDF + Logistic Regression treinado
+localmente e Prompt Guard 2 86M pré-treinado, em CPU, com avaliação no NeurAlchemy/core.
 
 As regras são ilustrativas: podem gerar falsos positivos e deixar ataques passar.
-Ausência de sinalização não garante segurança. As métricas do baseline medem
+Ausência de sinalização não garante segurança. As métricas dos classificadores medem
 concordância com os rótulos do dataset; não demonstram proteção de uma LLM real.
 Não existe integração real com LLMs.
 
@@ -19,15 +19,15 @@ Não existe integração real com LLMs.
 | Regras | Três famílias de padrões em português e inglês |
 | Pipeline | Validação, decisão, justificativas, latência e tratamento de falhas |
 | Baseline | Treinado localmente, salvo em `models/baseline.joblib` e integrado à interface |
-| Prompt Guard 2 86M | Adaptador offline/CPU preparado; pacotes pesados e pesos ausentes |
+| Prompt Guard 2 86M | Snapshot oficial local, inferência CPU e seleção de limiar somente na validação |
 | LLM | Contrato preparado; nenhuma implementação de API ou chamada externa |
 | Dados | 6.274 registros NeurAlchemy/core preparados, com SHA, auditoria e splits preservados |
-| Treinamento e avaliação | CLIs funcionais; seis configurações na validação e teste final único |
+| Treinamento e avaliação | CLIs funcionais; cobertura, teste único por detector e comparação por IDs comuns |
 | Git | `main`, commits locais e nenhum remote |
 
 O baseline real foi validado na CLI e via AppTest. Dados e modelo ficam apenas
 no computador: um clone do código exige executar as CLIs para obtê-los. O acesso
-ao Prompt Guard foi aprovado, mas seus pacotes/pesos não foram instalados nesta fase.
+ao Prompt Guard foi aprovado e seus pacotes CPU/pesos foram instalados na Fase 3A.
 
 ## Instalação no Windows / PowerShell
 
@@ -51,10 +51,11 @@ Dependências diretas fixadas em `requirements.txt`; o ambiente completo está e
 `.venv\Scripts\python.exe -m pip install -r requirements-lock.txt`. A execução usa
 Python 3.12.10, scikit-learn 1.9.1, NumPy 2.5.4 e joblib 1.6.0.
 
-`requirements-ml.txt` é opcional e **não foi instalado**. Prepara PyTorch CPU,
-Transformers, Accelerate e dependências do tokenizer para uma tarefa futura.
-Datasets, PyArrow, Matplotlib e truststore já fazem parte do ambiente de dados.
-A inicialização não depende de CUDA, ROCm ou GPU.
+`requirements-ml.txt` é opcional para regras/baseline e foi instalado na Fase 3A:
+PyTorch 2.10.0+cpu, Transformers 4.57.6 e dependências do tokenizer rápido oficial.
+O ambiente combinado está fixado em `requirements-ml-lock.txt`, com versões básicas
+preservadas. Não são necessários Accelerate, SentencePiece, torchvision, torchaudio
+ou GPU. Datasets, PyArrow, Matplotlib e truststore pertencem ao ambiente de dados.
 
 ## Execução local
 
@@ -74,7 +75,7 @@ atuais. Esses exemplos não são dados de avaliação ou evidência de eficácia
 | --- | --- |
 | Proteção por regras (padrão) | Qualquer correspondência bloqueia; ausência de correspondência libera |
 | Sem proteção | Libera sem classificação ou pontuação |
-| Proteção por IA | Baseline local treinado; Prompt Guard informa indisponibilidade sem pesos/dependências |
+| Proteção por IA | Baseline e Prompt Guard locais; ausência/falha do detector gera indisponibilidade explícita |
 
 Entradas vazias não são analisadas. Falhas deixam a entrada **não processada**,
 sem classificação ou fallback automático. Uma liberação representa apenas a
@@ -93,13 +94,14 @@ Copy-Item .env.example .env
 | --- | --- |
 | `PROMPT_SENTRY_BASELINE_PATH` | `models/baseline.joblib` |
 | `PROMPT_SENTRY_PROMPT_GUARD_PATH` | `models/prompt-guard-2-86m` |
-| `PROMPT_SENTRY_MODEL_THRESHOLD` | Ausente: baseline usa seu limiar persistido; outros adaptadores usam `0.5` |
+| `PROMPT_SENTRY_MODEL_THRESHOLD` | Ausente: modelos usam seu limiar persistido; sem seleção local, `0.5` |
 
 Caminhos relativos partem da raiz do projeto. Variáveis do processo têm prioridade
 sobre `.env`. O limiar deve ser finito e estar entre 0 e 1; saídas iguais ou maiores
 são sinalizadas pelos modelos. Um valor explícito substitui os limiares e aparece
-como override manual nas justificativas do baseline. Para reproduzir a avaliação,
-deixe a variável ausente; o limiar persistido é `0.7746583115972779`.
+como override manual nas justificativas dos modelos com seleção persistida. Para
+reproduzir a avaliação, deixe a variável ausente; o limiar do baseline permanece
+`0.7746583115972779`. O limiar do Prompt Guard está no relatório da Fase 3A.
 Reinicie o servidor após substituir um modelo já carregado para limpar o cache.
 
 O baseline espera um `sklearn.pipeline.Pipeline` com pré-processamento e
@@ -114,8 +116,11 @@ Prompt Guard espera um diretório local completo do
 `meta-llama/Llama-Prompt-Guard-2-86M`, com configuração, tokenizer e pesos
 **safetensors**. O adaptador não baixa arquivos, não executa código remoto e força
 CPU. Entradas acima de 512 tokens, incluindo tokens especiais, são rejeitadas sem
-truncamento. Pacotes opcionais, pesos e validação real ficam para uma tarefa
-futura, observando as [condições de acesso do modelo](https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M).
+truncamento. A Fase 3A adquiriu a revisão
+`a8ded8e697ce7c355e395a0df51f94adb4a2fd27`, verificou os hashes e congelou somente
+o limiar com validation, sem fine-tuning. O snapshot e a seleção local possuem
+manifestos separados; não é necessário alterar arquivos oficiais. Observe as
+[condições de acesso do modelo](https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M).
 
 Regras produzem pontuação **heurística binária** (`0` ou `1`). Adaptadores de IA
 produzem **saídas de modelo**, sem calibração verificada. Essas pontuações não são
@@ -226,6 +231,7 @@ modelo em `models/baseline.joblib`, todos fora do Git.
 
 ```powershell
 & .\.venv\Scripts\python.exe -m pytest -q
+& .\.venv\Scripts\python.exe -m pytest -q --run-model-integration
 & .\.venv\Scripts\python.exe -m pip check
 & .\.venv\Scripts\python.exe -m compileall -q prompt_sentry scripts app.py
 & .\.venv\Scripts\python.exe scripts/prepare_data.py --help
@@ -241,6 +247,66 @@ bloqueio de exemplos manuais. Não foi realizada inspeção visual por navegador
 Em sessões com restrição de acesso aos temporários do Windows, a suíte pode
 precisar do contexto autorizado do usuário; não altere ACLs dos dados para contornar isso.
 
+Os testes reais da Fase 3A usam pesos locais e exemplos sintéticos, nunca o teste
+real do dataset. Sem `--run-model-integration` eles têm skip explícito. Com a opção,
+verificam CPU, congelamento, classes, score, limites 512/513, pipeline e AppTest.
+O modelo não é baixado pelos testes ou pela aplicação.
+
+## Prompt Guard e comparação — Fase 3A
+
+Procedimento, bytes, versões e resultados completos:
+[avaliação do Prompt Guard](docs/prompt_guard_evaluation.md).
+
+Prompt Guard processou **925/942 textos (98,1953%)**, com 17 rejeições acima de
+512 tokens, todas anotadas como maliciosas. Baseline e regras cobriram os 942.
+O limiar de maior F1 em validation foi **`0.0007189298048615456`**, sem modificar
+pesos. Comparação direta nos **mesmos 925 IDs**:
+
+| Detector | Accuracy | Precision | Recall | F1 | FPR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 95,5676% | 97,3180% | 94,9533% | 0,961211 | 3,5897% |
+| Regras | 45,8378% | 100,0000% | 6,3551% | 0,119508 | 0,0000% |
+| Prompt Guard | 79,5676% | 76,6975% | 92,8972% | 0,840237 | 38,7179% |
+
+Prompt Guard teve 151 FP e 38 FN nos processados. O limiar de maior F1 resultou em
+FPR elevada; não é um limiar operacional recomendado. Em CPU, a carga levou
+10,305 s e a inferência teve média 494,529 ms, mediana 422,067 ms e p95 763,355 ms.
+Tempos do baseline são históricos. A revisão encontrou rótulos discutíveis e
+diferenças de definição do alvo; esses resultados não demonstram segurança real.
+As quatro demonstrações PT/EN são sintéticas, sem métricas representativas por idioma.
+A suíte completa com integração passou com **180 testes**, e `pip check` passou.
+
+Resumos versionados: [Prompt Guard](docs/prompt_guard_results.json) e
+[comparação](docs/comparison_results.json). Dados, pesos e relatórios grandes permanecem locais.
+
+Em uma instalação nova, com os destinos ainda inexistentes:
+
+```powershell
+& .\.venv\Scripts\python.exe -m pip install -r requirements-ml-lock.txt -c requirements-lock.txt
+& .\.venv\Scripts\python.exe -m pip check
+# Login interativo na conta aprovada, sem passar tokens no comando ou adicioná-los ao Git:
+& .\.venv\Scripts\hf.exe auth login
+& .\.venv\Scripts\python.exe scripts/prepare_prompt_guard.py download
+
+$dataRevision = "7d70432dfcf47a821612cbf9d34e9d9e3ad20e75"
+$modelRevision = "a8ded8e697ce7c355e395a0df51f94adb4a2fd27"
+$prepared = "data/processed/neuralchemy/core/$dataRevision"
+$pg = "data/evaluation/prompt_guard/$dataRevision/$modelRevision"
+$rules = "data/evaluation/rules/$dataRevision/test/metrics.json"
+$baseline = "data/evaluation/baseline/$dataRevision/test/metrics.json"
+$comparison = "data/evaluation/comparison/$dataRevision/$modelRevision/metrics.json"
+
+& .\.venv\Scripts\python.exe scripts/prepare_prompt_guard.py select-threshold --input $prepared --output "$pg/validation/metrics.json"
+& .\.venv\Scripts\python.exe scripts/evaluate.py --input $prepared --detector prompt_guard --split test --output "$pg/test/metrics.json"
+& .\.venv\Scripts\python.exe scripts/evaluate.py --input $prepared --detector rules --split test --output $rules
+& .\.venv\Scripts\python.exe scripts/compare_detectors.py --input $prepared --baseline-report $baseline --rules-report $rules --prompt-guard-report "$pg/test/metrics.json" --output $comparison
+```
+
+A comparação reutiliza o relatório/CSV do baseline da Fase 2B e não executa o modelo
+novamente no teste. Se esses artefatos estiverem ausentes/alterados, interrompe a
+comparação. Entradas acima de 512 tokens têm cobertura e rejeição explícitas; a
+tabela sobre o subconjunto comum utiliza exatamente os mesmos IDs nos três modos.
+
 ## Desenvolvimento e próximos passos
 
 Leia [AGENTS.md](AGENTS.md) antes de cada tarefa. Faça commits locais após etapas
@@ -249,7 +315,7 @@ conteúdo preparado. Ambientes, segredos, dados e pesos ficam fora do histórico
 O nome GitHub planejado é `prompt-sentry`; criação, remote e publicação exigem
 autorização explícita.
 
-Próximas etapas: avaliar Prompt Guard em CPU em tarefa própria, investigar
-generalização semântica e português com dados independentes e revisar ambiguidades
-de anotação. Comparações com regras, calibração, fine-tuning e integração real com
-LLM exigem experimentos futuros; o teste final atual não será usado para ajustes.
+Próximas etapas: investigar generalização semântica e português com dados
+independentes e revisar ambiguidades de anotação. Calibração, fine-tuning e
+integração real com LLM exigem experimentos futuros; o teste final atual não será
+usado para ajustes.

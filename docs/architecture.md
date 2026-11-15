@@ -78,7 +78,7 @@ arquivo é baixado automaticamente.
 relativos partem dessa raiz. Dados, resultados grandes e pesos permanecem locais
 e ignorados pelo Git. O modo de regras não exige credenciais.
 `Settings.model_threshold=None` significa escolha automática do limiar do artefato,
-com 0,5 para artefatos legados/Prompt Guard. A variável explícita
+com 0,5 para artefatos legados e Prompt Guard sem seleção persistida. A variável explícita
 `PROMPT_SENTRY_MODEL_THRESHOLD` tem prioridade e sua substituição do limiar
 treinado é indicada nas justificativas, sem alterar o modelo salvo.
 
@@ -102,13 +102,37 @@ O tempo usa `perf_counter` e inclui validação/detecção e eventual carregamen
 inicial. Não inclui renderização ou LLM. Experimentos devem separar partidas
 frias e inferência com modelo carregado.
 
-## Validação atual
+## Validação da Fase 2B
 
 150 testes cobrem regras, estados, CLIs, preparação, configuração, treinamento
 sintético, persistência, métricas e avaliação única. AppTest verifica os três
 modos, resultados do baseline sintético e remoção de resultados ao editar
 controles. Os testes usam destinos isolados para não depender de pesos locais.
-O baseline real foi treinado, avaliado e exercitado adicionalmente via AppTest;
-Prompt Guard permanece sem pesos/dependências opcionais. A fase inicial verificou
+O baseline real foi treinado, avaliado e exercitado adicionalmente via AppTest.
+Na Fase 2B, Prompt Guard ainda estava sem pesos/dependências opcionais. A fase inicial verificou
 HTTP 200 na página e em `/_stcore/health`; nesta fase não foi realizada inspeção
 visual por navegador. Resultados: [plano e execução da avaliação](evaluation_plan.md).
+
+## Extensão da Fase 3A
+
+Prompt Guard possui preparação explícita para medir carga e um lock que evita
+carregamento duplicado na mesma instância. Usa CPU/float32, uma thread numérica,
+`eval()` e `inference_mode()`, com parâmetros congelados. Os nomes genéricos de
+classe do snapshot oficial são vinculados à referência Meta (índice 1 malicioso);
+um modelo genérico sem proveniência verificada não recebe esse mapeamento.
+
+`TokenLimitExceededError` especializa `InvalidInputError`, com contagem e limite.
+A interface mantém o contrato `invalid_input/not_processed`. Avaliações registram
+a rejeição por ID, sem score ou classificação, e prosseguem somente nesse caso
+esperado. Falhas inesperadas interrompem a execução sem fallback.
+
+A CLI de preparação do modelo faz aquisição autenticada e seleção de limiar
+exclusivamente em validation. O manifesto de arquivos oficiais e a seleção são
+separados: configuração, tokenizer e pesos originais não são alterados. O pipeline
+passa o override opcional; sem override, o adaptador lê o limiar selecionado.
+
+A avaliação Prompt Guard grava CSV completo e métricas condicionadas à cobertura.
+O comparador não executa detectores: valida relatórios e CSVs por hash, ID e rótulo,
+recalculando métricas e latência no subconjunto comum aos três detectores. Mantém
+os tempos históricos do baseline identificados. Detalhes e validação real estão
+em [prompt_guard_evaluation.md](prompt_guard_evaluation.md).

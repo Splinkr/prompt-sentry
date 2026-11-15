@@ -34,10 +34,17 @@ selecionou configuração e limiar; test recebeu uma única avaliação final.
 O baseline real funciona na interface com seu limiar persistido. Os resultados
 e limitações estão em [evaluation_plan.md](evaluation_plan.md).
 
+## Fase 3A
+
+A Fase 3A adiciona aquisição oficial e inferência real de Prompt Guard 2 86M,
+com pesos fixos em CPU e somente seleção de limiar em validation. Registra limites
+de contexto, cobertura e comparação de regras/baseline/Prompt Guard nos IDs comuns,
+reutilizando as previsões do baseline. Não inclui fine-tuning ou integração com LLM.
+
 ## Evolução prevista e exclusões
 
-Etapas futuras incluem avaliação do Prompt Guard em CPU, generalização para
-português e fontes independentes e possível fine-tuning. Uma integração com LLM poderá permitir
+Etapas futuras incluem generalização para português e fontes independentes e
+possível fine-tuning. Uma integração com LLM poderá permitir
 experimentos de sucesso de ataques, com protocolo definido e chamadas autorizadas.
 
 A Fase 2B não inclui fine-tuning, instalação de Transformers, download de pesos

@@ -1,9 +1,13 @@
 # Plano de avaliação
 
 A Fase 2B foi executada em **15/11/2026**: baseline treinado exclusivamente em
-train, seleção na validação e uma avaliação final em test. As demais comparações
-permanecem futuras. Resultados medem concordância com anotações, sem experimento
-contra uma LLM.
+train, seleção na validação e uma avaliação final em test. Naquela entrega, as
+demais comparações ficaram futuras. Resultados medem concordância com anotações,
+sem experimento
+contra uma LLM. A Fase 3A estende o protocolo a Prompt Guard pré-treinado e regras,
+com cobertura explícita e comparação no subconjunto comum. Metodologia e resultados:
+[Prompt Guard — Fase 3A](prompt_guard_evaluation.md). Os resultados históricos
+do baseline abaixo permanecem intactos.
 
 ## Comparações e dados
 
@@ -173,5 +177,7 @@ datasets, pesos e resultados grandes permanecem fora do Git.
 Distinguir testes de software, avaliação de classificação e experimentos contra
 LLM. Exemplos sintéticos dos testes não devem ser apresentados como resultados
 de avaliação. A Fase 2B avaliou apenas o baseline. Comparações com regras/Prompt
-Guard e experimentos contra LLM permanecem planejados; os resultados da ficha do
-fornecedor não são resultados deste projeto.
+Guard foram executadas na Fase 3A. Experimentos contra LLM permanecem planejados;
+os resultados da ficha do
+fornecedor não são resultados deste projeto. A execução própria da comparação
+da Fase 3A está registrada no documento específico acima.
