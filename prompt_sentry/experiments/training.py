@@ -39,7 +39,8 @@ def versions() -> dict[str, str]:
 
 def source_hashes() -> dict[str, str]:
     directory = Path(__file__).parent
-    paths = [*sorted(directory.glob("*.py")), directory.parent / "baseline_artifacts.py"]
+    paths = [*sorted(directory.glob("*.py")), *sorted((directory.parent / "detectors").glob("*.py")),
+             *[directory.parent / name for name in ("baseline_artifacts.py", "prompt_guard_artifacts.py", "schemas.py", "config.py")]]
     return {str(p.relative_to(directory.parent)): file_sha256(p) for p in paths}
 
 

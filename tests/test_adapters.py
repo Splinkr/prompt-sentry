@@ -77,9 +77,12 @@ def test_prompt_guard_loads_offline_on_cpu_and_rejects_long_input(
         tokenization.append(kwargs)
         return {"input_ids": SimpleNamespace(shape=(1, 513))}
 
+    tokenize.is_fast = True
+
     model = SimpleNamespace(
-        config=SimpleNamespace(num_labels=2, max_position_embeddings=512),
-        to=lambda device: devices.append(device), eval=lambda: None,
+        config=SimpleNamespace(num_labels=2, max_position_embeddings=512, id2label={0: "BENIGN", 1: "MALICIOUS"}),
+        to=lambda device, **kwargs: devices.append(device), eval=lambda: None,
+        requires_grad_=lambda enabled: None,
     )
 
     def load_tokenizer(path: str, **kwargs: object) -> object:
@@ -91,7 +94,7 @@ def test_prompt_guard_loads_offline_on_cpu_and_rejects_long_input(
         loads.append(kwargs)
         return model
 
-    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(set_num_threads=lambda n: None, float32="float32"))
     monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
         AutoTokenizer=SimpleNamespace(from_pretrained=load_tokenizer),
         AutoModelForSequenceClassification=SimpleNamespace(from_pretrained=load_model),

@@ -29,6 +29,9 @@ def evaluate(root: Path, output: Path, detector: str = "baseline", model_path: P
         raise ExperimentError("Avaliação aceita somente validation ou test.")
     if output.suffix != ".json":
         raise ExperimentError("A saída da avaliação deve ter extensão .json.")
+    if detector == "prompt_guard":
+        from prompt_sentry.experiments.prompt_guard_evaluation import evaluate_prompt_guard
+        return evaluate_prompt_guard(root, output, model_path or Settings().prompt_guard_path, split)
     prepared = verify_preparation(root)
     output = output.resolve()
     if detector == "baseline":
@@ -38,11 +41,6 @@ def evaluate(root: Path, output: Path, detector: str = "baseline", model_path: P
         model_hash = file_sha256(model_path)
     elif detector == "rules":
         model_hash = file_sha256(Path(__file__).parents[1] / "detectors" / "rules.py")
-    elif detector == "prompt_guard":
-        model_path = model_path or Settings().prompt_guard_path
-        if not (model_path / "config.json").is_file():
-            raise DetectorUnavailableError("Prompt Guard indisponível: pesos locais ausentes; nenhum download realizado.")
-        raise ExperimentError("Avaliação de Prompt Guard fica para uma etapa futura.")
     else:
         raise ExperimentError("Detector inválido.")
     identity = {"manifest_sha256": prepared.manifest_sha256, "model_sha256": model_hash,

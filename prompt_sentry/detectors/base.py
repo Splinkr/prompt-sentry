@@ -13,6 +13,16 @@ class InvalidInputError(ValueError):
     """A entrada não pode ser analisada pelo detector selecionado."""
 
 
+class TokenLimitExceededError(InvalidInputError):
+    """Rejeição esperada e rastreável; nenhum token é descartado."""
+
+    def __init__(self, token_count: int, limit: int = 512) -> None:
+        self.token_count = token_count
+        self.limit = limit
+        super().__init__(f"O Prompt Guard aceita até {limit} tokens; entrada com {token_count}. "
+                         "Não houve truncamento nem classificação.")
+
+
 class Detector(Protocol):
     name: str
 

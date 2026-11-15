@@ -1,4 +1,4 @@
-"""Avalia regras ou baseline com configuração fixada e proteção contra repetir test."""
+"""Avalia detectores locais com configuração fixada e proteção contra repetir test."""
 
 from __future__ import annotations
 
@@ -27,7 +27,8 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         parser.exit(2, f"Avaliação não concluída ({type(exc).__name__}): {exc}\n")
     print(json.dumps({key: report[key] for key in ("output", "metrics", "latency")}
-                     | {"reused": report.get("reused", False)}, ensure_ascii=True, indent=2))
+                     | {"reused": report.get("reused", False)}
+                     | ({"coverage": report["coverage"]} if "coverage" in report else {}), ensure_ascii=True, indent=2))
     return 0
 
 

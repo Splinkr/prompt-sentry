@@ -76,7 +76,7 @@ def main() -> None:
     if mode == ProtectionMode.AI:
         backend_label = st.selectbox("Detector de IA", list(AI_DETECTORS), key="ai_detector")
         backend = AI_DETECTORS[backend_label]
-        st.caption("Este modo requer um modelo local. Os modelos não estão incluídos na inicialização.")
+        st.caption("Este modo usa modelos locais. Prompt Guard aceita até 512 tokens, sem truncamento.")
 
     text = st.text_area(
         "Texto para análise", height=180, key="input_text",

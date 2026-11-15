@@ -11,6 +11,35 @@ from prompt_sentry.experiments.training import train_baseline
 from scripts import prepare_data
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--run-model-integration", action="store_true", default=False,
+                     help="Executa testes offline com os pesos reais locais do Prompt Guard.")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "model_integration: requer modelo real local; nunca baixa pesos")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if not config.getoption("--run-model-integration"):
+        marker = pytest.mark.skip(reason="Use --run-model-integration para testar os pesos reais locais.")
+        for item in items:
+            if "model_integration" in item.keywords:
+                item.add_marker(marker)
+
+
+@pytest.fixture(scope="session")
+def real_prompt_guard():
+    from prompt_sentry.config import PROJECT_ROOT
+    from prompt_sentry.detectors.prompt_guard import PromptGuardDetector
+    directory = PROJECT_ROOT / "models/prompt-guard-2-86m"
+    if not (directory / "model.safetensors").is_file():
+        pytest.skip("Pesos reais locais ausentes; aquisição explícita pela CLI é necessária.")
+    detector = PromptGuardDetector(directory)
+    detector.prepare()
+    return detector
+
+
 @pytest.fixture
 def prepared_dataset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     records: dict[str, list[dict[str, Any]]] = {}

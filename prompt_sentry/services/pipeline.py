@@ -21,7 +21,7 @@ class AnalysisPipeline:
             "rules": RulesDetector(),
             "baseline": BaselineDetector(config.baseline_path, config.model_threshold),
             "prompt_guard": PromptGuardDetector(
-                config.prompt_guard_path, config.model_threshold if config.model_threshold is not None else 0.5,
+                config.prompt_guard_path, config.model_threshold,
             ),
         }
 

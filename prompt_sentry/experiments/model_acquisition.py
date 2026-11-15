@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 import json
+import os
+import sys
 
 from prompt_sentry.prompt_guard_artifacts import (
     MODEL_FILES, MODEL_ID, MODEL_REVISION, SNAPSHOT_NAME, file_sha256, read_snapshot,
@@ -23,6 +25,8 @@ def download_prompt_guard(output: Path, revision: str = MODEL_REVISION) -> dict[
         return {**existing, "reused": True}
     import truststore
     truststore.inject_into_ssl()
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     from huggingface_hub import HfApi, get_token, hf_hub_download
 
     if not get_token():
@@ -53,6 +57,7 @@ def download_prompt_guard(output: Path, revision: str = MODEL_REVISION) -> dict[
         marker.write_text(json.dumps(expected), encoding="utf-8")
     records = {}
     for name in MODEL_FILES:
+        print(f"Adquirindo {name}: {files[name].size} bytes", file=sys.stderr, flush=True)
         try:
             downloaded = Path(hf_hub_download(MODEL_ID, name, revision=revision, local_dir=stage, token=True))
         except Exception as exc:

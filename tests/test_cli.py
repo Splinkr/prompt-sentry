@@ -42,3 +42,10 @@ def test_cli_does_not_create_outputs(script: str, input_exists: bool, tmp_path: 
     assert result.returncode == 2
     assert "Diretório preparado não encontrado" in result.stderr
     assert not output.exists()
+
+
+@pytest.mark.parametrize("script", ["prepare_prompt_guard", "compare_detectors"])
+def test_phase3_cli_help(script: str) -> None:
+    result = subprocess.run([sys.executable, str(ROOT / "scripts" / f"{script}.py"), "--help"],
+                            capture_output=True, text=True, encoding="utf-8", env=_utf8_env(), check=False)
+    assert result.returncode == 0 and ("download" if script == "prepare_prompt_guard" else "--baseline-report") in result.stdout
