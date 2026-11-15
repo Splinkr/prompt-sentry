@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "code_commit": "f1da0bd",
+  "completed_at_utc": "2026-11-15T20:14:23.759169+00:00",
+  "dataset": {
+    "id": "neuralchemy/Prompt-injection-dataset",
+    "config": "core",
+    "revision": "7d70432dfcf47a821612cbf9d34e9d9e3ad20e75"
+  },
+  "manifest_sha256": "95cc1c7f267376f54571d951cee8b5dd61b0d46f920995e9c58533580d513968",
+  "model_sha256": "a43afef7a3692e8489423b3f0bfceaaef98dbf999042226c72ebbe36a715a5ea",
+  "counts": {
+    "train": {
+      "rows": 4391,
+      "classes": {
+        "0": 1741,
+        "1": 2650,
+        "invalid_or_missing": 0
+      }
+    },
+    "validation": {
+      "rows": 941,
+      "classes": {
+        "0": 407,
+        "1": 534,
+        "invalid_or_missing": 0
+      }
+    },
+    "test": {
+      "rows": 942,
+      "classes": {
+        "0": 390,
+        "1": 552,
+        "invalid_or_missing": 0
+      }
+    }
+  },
+  "audit": {
+    "exact_duplicate_groups": 0,
+    "conflicting_text_groups": 0,
+    "cross_split_components": 0,
+    "normalized_candidates": 0,
+    "quarantined_rows": 0
+  },
+  "parameters": {
+    "ngram_range": [
+      1,
+      2
+    ],
+    "C": 10.0,
+    "min_df": 2,
+    "max_features": 50000,
+    "sublinear_tf": true,
+    "lowercase": true,
+    "strip_accents": null,
+    "stop_words": null,
+    "solver": "liblinear",
+    "regularization": "L2",
+    "class_weight": null,
+    "max_iter": 1000,
+    "tol": 0.0001,
+    "numeric_threads": 1
+  },
+  "threshold": 0.7746583115972779,
+  "classes": [
+    0,
+    1
+  ],
+  "selection": {
+    "objective": "maximum_validation_f1",
+    "positive_label": 1,
+    "thresholds": "distinct_validation_scores_plus_0_0.5_1",
+    "comparison": ">=",
+    "tie_breaks": [
+      "lower_fpr",
+      "higher_threshold",
+      "lower_C",
+      "unigrams"
+    ]
+  },
+  "fit_splits": [
+    "train"
+  ],
+  "selected_vocabulary_size": 9908,
+  "validation_metrics": {
+    "accuracy": 0.9606801275239107,
+    "precision": 0.9769673704414588,
+    "recall": 0.9531835205992509,
+    "f1": 0.9649289099526066,
+    "false_positive_rate": 0.029484029484029485,
+    "confusion_matrix": [
+      [
+        395,
+        12
+      ],
+      [
+        25,
+        509
+      ]
+    ],
+    "tn": 395,
+    "fp": 12,
+    "fn": 25,
+    "tp": 509,
+    "support": 941,
+    "support_benign": 407,
+    "support_malicious": 534
+  },
+  "test_metrics": {
+    "accuracy": 0.9543524416135881,
+    "precision": 0.9739292364990689,
+    "recall": 0.947463768115942,
+    "f1": 0.960514233241506,
+    "false_positive_rate": 0.035897435897435895,
+    "confusion_matrix": [
+      [
+        376,
+        14
+      ],
+      [
+        29,
+        523
+      ]
+    ],
+    "tn": 376,
+    "fp": 14,
+    "fn": 29,
+    "tp": 523,
+    "support": 942,
+    "support_benign": 390,
+    "support_malicious": 552
+  },
+  "timing": {
+    "selected_fit_seconds": 0.17700799999875017,
+    "sum_fit_seconds": 0.7973766000031901,
+    "search_seconds": 10.768324999997276,
+    "load_seconds": 0.0601040000001376,
+    "warmup_seconds": 0.019903599997633137,
+    "inference": {
+      "count": 942,
+      "mean_ms": 0.8056050956315293,
+      "median_ms": 0.7694499981880654,
+      "p95_ms": 0.9824100015976,
+      "total_ms": 758.8800000849005
+    }
+  },
+  "protocol": {
+    "threshold": 0.7746583115972779,
+    "comparison": ">=",
+    "numeric_threads": 1,
+    "warmup_split": "train",
+    "warmup_count": 10,
+    "passes": 1,
+    "batch_size": 1,
+    "timing": "perf_counter; TF-IDF + classifier + score validation; excludes load, I/O, UI",
+    "selection": "frozen_before_test"
+  },
+  "protocol_sha256": "20c7ce83c1a22090e36445a30091d5c624910581e1d8724244198e03e6cf6de1",
+  "versions": {
+    "python": "3.12.10",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0",
+    "pyarrow": "26.0.1",
+    "matplotlib": "3.11.2",
+    "threadpoolctl": "3.8.0"
+  },
+  "hardware": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "processor": "AMD64 Family 23 Model 8 Stepping 2, AuthenticAMD",
+    "cpu_name": "AMD Ryzen 7 2700X Eight-Core Processor",
+    "physical_cores": 8,
+    "logical_processors": 16,
+    "ram_gb_user_reported": 16
+  },
+  "artifacts": {
+    "model": "models/baseline.joblib",
+    "training_report": "data/evaluation/baseline/7d70432dfcf47a821612cbf9d34e9d9e3ad20e75/training/training.json",
+    "test_report": "data/evaluation/baseline/7d70432dfcf47a821612cbf9d34e9d9e3ad20e75/test/metrics.json",
+    "test_report_sha256": "7c927831129e561fe74a2fbf5a4e8ed901805bc37daa84551d69c3da2bb05717",
+    "predictions_sha256": "a970603a2b11f98049ab6ae98fef783d2a24266236b939c90b086ae04348dd63"
+  },
+  "score_kind": "model_score",
+  "calibration_evaluated": false,
+  "llm_calls": 0
+}

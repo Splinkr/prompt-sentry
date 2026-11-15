@@ -24,7 +24,7 @@ valida e decide. Detectores seguem `Detector.detect(text)` e retornam
 permite substituição e testes sem alterar a orquestração.
 
 A interface mantém o pipeline em cache por configuração. Construí-lo não carrega
-modelos: pesos só seriam carregados na primeira inferência solicitada. Reinicie
+modelos: pesos são carregados na primeira inferência solicitada. Reinicie
 a aplicação ao substituir um modelo já carregado.
 
 ## Contratos e estados
@@ -58,9 +58,12 @@ correspondência bloqueia; a justificativa descreve a família sem reproduzir o 
 
 **Baseline:** carrega um Pipeline scikit-learn confiável com pré-processamento e
 `predict_proba`. Classes aceitas: `0`/`1` ou `benign`/`malicious`, respeitando sua
-ordem no artefato. Compara a classe maliciosa ao limiar inicial 0,5. Arquivos
-corrompidos, contratos inválidos e inconsistências de versão detectadas resultam
-em indisponibilidade.
+ordem no artefato. O modelo da Fase 2B contém `prompt_sentry_metadata_`, com
+limiar selecionado na validação, origem e contrato de treinamento. Sem override,
+esse limiar é aplicado; artefatos legados sem metadados usam 0,5. Metadados
+inválidos, arquivos corrompidos, contratos inválidos e inconsistências de versão
+detectadas resultam em indisponibilidade. O carregamento e a validação dos scores
+são compartilhados entre o adaptador e os experimentos.
 
 **Prompt Guard:** `AutoTokenizer`/`AutoModelForSequenceClassification` com
 `local_files_only=True`, `trust_remote_code=False`, safetensors e CPU. Segue a
@@ -74,6 +77,22 @@ arquivo é baixado automaticamente.
 `get_settings()` lê `.env` na raiz sem substituir variáveis do processo. Caminhos
 relativos partem dessa raiz. Dados, resultados grandes e pesos permanecem locais
 e ignorados pelo Git. O modo de regras não exige credenciais.
+`Settings.model_threshold=None` significa escolha automática do limiar do artefato,
+com 0,5 para artefatos legados/Prompt Guard. A variável explícita
+`PROMPT_SENTRY_MODEL_THRESHOLD` tem prioridade e sua substituição do limiar
+treinado é indicada nas justificativas, sem alterar o modelo salvo.
+
+Os módulos `prompt_sentry/experiments/` são usados somente pelas CLIs. Antes de
+treinar, verificam manifesto/checksums, conteúdo literal e política original da
+preparação. A auditoria pode ler as três divisões; a seleção recebe apenas
+train/validation e ajusta vocabulário, IDF e classificador exclusivamente em train.
+Os seis Pipelines são executados sequencialmente. O vencedor é salvo sem refit.
+
+A avaliação carrega o artefato congelado, aquece com train e realiza uma previsão
+por registro. Reutiliza os scores para relatórios JSON/CSV e gráficos, sem copiar
+textos no CSV de previsões. Um recibo junto à raiz dos relatórios de preparação
+protege test contra reexecução; interrupções preservam o CSV parcial. A interface
+não importa os módulos de experimentos, adquire dados ou treina modelos.
 
 `LLMClient.generate(text)` define o contrato futuro; `UnconfiguredLLMClient`
 sempre informa indisponibilidade. O pipeline não o chama: `allow` não representa
@@ -85,9 +104,11 @@ frias e inferência com modelo carregado.
 
 ## Validação atual
 
-Testes cobrem regras, estados, CLIs, configuração e contratos dos adaptadores com
-doubles. AppTest verifica os três modos e remoção de resultados anteriores ao
-editar controles. Os pesos reais de Prompt Guard e baseline treinado não foram
-executados. O servidor respondeu HTTP 200 na página e em `/_stcore/health`.
-A revisão visual por navegador ficou bloqueada pela indisponibilidade do serviço
-de automação da sessão; nenhuma inspeção visual é alegada.
+150 testes cobrem regras, estados, CLIs, preparação, configuração, treinamento
+sintético, persistência, métricas e avaliação única. AppTest verifica os três
+modos, resultados do baseline sintético e remoção de resultados ao editar
+controles. Os testes usam destinos isolados para não depender de pesos locais.
+O baseline real foi treinado, avaliado e exercitado adicionalmente via AppTest;
+Prompt Guard permanece sem pesos/dependências opcionais. A fase inicial verificou
+HTTP 200 na página e em `/_stcore/health`; nesta fase não foi realizada inspeção
+visual por navegador. Resultados: [plano e execução da avaliação](evaluation_plan.md).

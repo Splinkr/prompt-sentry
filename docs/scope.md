@@ -24,15 +24,27 @@ consistente e servidor iniciando em localhost. Componentes ausentes devem ser
 explícitos, sem resultados fictícios. Revisão visual manual permanece recomendada
 quando a automação de navegador não estiver disponível.
 
+## Fases 2A e 2B
+
+A Fase 2A implementou aquisição explícita pela CLI, auditoria e exportação de
+NeurAlchemy/core com SHA, preservação literal e quarentena rastreável. A Fase 2B
+reutilizou 6.274 registros preparados, verificou integridade e treinou seis
+Pipelines TF-IDF + Logistic Regression exclusivamente em train. Validation
+selecionou configuração e limiar; test recebeu uma única avaliação final.
+O baseline real funciona na interface com seu limiar persistido. Os resultados
+e limitações estão em [evaluation_plan.md](evaluation_plan.md).
+
 ## Evolução prevista e exclusões
 
-Etapas futuras incluem dados reais, TF-IDF + Logistic Regression, avaliação do
-Prompt Guard em CPU e possível fine-tuning. Uma integração com LLM poderá permitir
+Etapas futuras incluem avaliação do Prompt Guard em CPU, generalização para
+português e fontes independentes e possível fine-tuning. Uma integração com LLM poderá permitir
 experimentos de sucesso de ataques, com protocolo definido e chamadas autorizadas.
 
-Esta entrega não inclui datasets grandes, pesos, treinamento, fine-tuning,
-instalação de Transformers, chamadas reais a LLMs, publicação no GitHub, hospedagem
-pública, autenticação, banco de dados ou infraestrutura distribuída.
+A Fase 2B não inclui fine-tuning, instalação de Transformers, download de pesos
+Prompt Guard, chamadas reais a LLMs, publicação no GitHub, hospedagem pública,
+autenticação, banco de dados ou infraestrutura distribuída. Dataset, modelo e
+relatórios completos permanecem locais, fora do Git; somente código, testes,
+documentação e um resumo pequeno dos resultados são versionados.
 
 ## Limitações
 

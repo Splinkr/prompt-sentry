@@ -3,11 +3,13 @@
 PoC de detecção de **prompt injection** para a disciplina **SIN 323 — Inteligência
 Artificial, UFV**, com apresentação prevista para **04/12/2026**. Compara ausência
 de proteção, regras e classificadores antes do eventual encaminhamento a uma LLM.
-A primeira versão executa análises reais por regras, localmente em CPU.
+A versão atual executa regras e um baseline TF-IDF + Logistic Regression treinado
+localmente em CPU, com avaliação final no dataset NeurAlchemy/core.
 
 As regras são ilustrativas: podem gerar falsos positivos e deixar ataques passar.
-Ausência de sinalização não garante segurança. Ainda não existem métricas de
-eficácia, modelos treinados ou integração real com LLMs.
+Ausência de sinalização não garante segurança. As métricas do baseline medem
+concordância com os rótulos do dataset; não demonstram proteção de uma LLM real.
+Não existe integração real com LLMs.
 
 ## Estado atual
 
@@ -16,14 +18,16 @@ eficácia, modelos treinados ou integração real com LLMs.
 | Python 3.12, `.venv` e Streamlit | Configurados e validados em CPU no Windows |
 | Regras | Três famílias de padrões em português e inglês |
 | Pipeline | Validação, decisão, justificativas, latência e tratamento de falhas |
-| Baseline | Adaptador de inferência scikit-learn preparado; modelo ausente |
+| Baseline | Treinado localmente, salvo em `models/baseline.joblib` e integrado à interface |
 | Prompt Guard 2 86M | Adaptador offline/CPU preparado; pacotes pesados e pesos ausentes |
 | LLM | Contrato preparado; nenhuma implementação de API ou chamada externa |
-| Dados, treinamento e avaliação | CLIs preparadas; processamento ainda não implementado |
+| Dados | 6.274 registros NeurAlchemy/core preparados, com SHA, auditoria e splits preservados |
+| Treinamento e avaliação | CLIs funcionais; seis configurações na validação e teste final único |
 | Git | `main`, commits locais e nenhum remote |
 
-Os adaptadores foram testados com doubles exclusivamente de teste, sem treinar
-modelos. A inferência com os pesos reais ainda precisa ser validada.
+O baseline real foi validado na CLI e via AppTest. Dados e modelo ficam apenas
+no computador: um clone do código exige executar as CLIs para obtê-los. O acesso
+ao Prompt Guard foi aprovado, mas seus pacotes/pesos não foram instalados nesta fase.
 
 ## Instalação no Windows / PowerShell
 
@@ -42,13 +46,15 @@ Na raiz `SIN323`:
 Se `.venv` já estiver funcional, utilize-a. Não é necessário ativar o ambiente ou
 alterar a política de execução do PowerShell. O VS Code já aponta para seu Python.
 
-Dependências diretas validadas e fixadas em `requirements.txt`: Streamlit 1.67.0,
-pytest 9.2.0, scikit-learn 1.9.1, joblib 1.6.0 e python-dotenv 1.2.4. Dependências
-transitivas são resolvidas pelo pip.
+Dependências diretas fixadas em `requirements.txt`; o ambiente completo está em
+`requirements-lock.txt`. Para reproduzir o ambiente medido, instale o lock com
+`.venv\Scripts\python.exe -m pip install -r requirements-lock.txt`. A execução usa
+Python 3.12.10, scikit-learn 1.9.1, NumPy 2.5.4 e joblib 1.6.0.
 
 `requirements-ml.txt` é opcional e **não foi instalado**. Prepara PyTorch CPU,
-Transformers, Datasets, Accelerate e dependências do tokenizer para uma tarefa
-futura. A inicialização não depende de CUDA, ROCm ou GPU.
+Transformers, Accelerate e dependências do tokenizer para uma tarefa futura.
+Datasets, PyArrow, Matplotlib e truststore já fazem parte do ambiente de dados.
+A inicialização não depende de CUDA, ROCm ou GPU.
 
 ## Execução local
 
@@ -68,7 +74,7 @@ atuais. Esses exemplos não são dados de avaliação ou evidência de eficácia
 | --- | --- |
 | Proteção por regras (padrão) | Qualquer correspondência bloqueia; ausência de correspondência libera |
 | Sem proteção | Libera sem classificação ou pontuação |
-| Proteção por IA | Seleção de baseline ou Prompt Guard; ausência de modelo/dependências gera indisponibilidade |
+| Proteção por IA | Baseline local treinado; Prompt Guard informa indisponibilidade sem pesos/dependências |
 
 Entradas vazias não são analisadas. Falhas deixam a entrada **não processada**,
 sem classificação ou fallback automático. Uma liberação representa apenas a
@@ -87,17 +93,22 @@ Copy-Item .env.example .env
 | --- | --- |
 | `PROMPT_SENTRY_BASELINE_PATH` | `models/baseline.joblib` |
 | `PROMPT_SENTRY_PROMPT_GUARD_PATH` | `models/prompt-guard-2-86m` |
-| `PROMPT_SENTRY_MODEL_THRESHOLD` | `0.5` |
+| `PROMPT_SENTRY_MODEL_THRESHOLD` | Ausente: baseline usa seu limiar persistido; outros adaptadores usam `0.5` |
 
 Caminhos relativos partem da raiz do projeto. Variáveis do processo têm prioridade
 sobre `.env`. O limiar deve ser finito e estar entre 0 e 1; saídas iguais ou maiores
-são sinalizadas pelos modelos. O valor inicial não foi otimizado em dados reais.
+são sinalizadas pelos modelos. Um valor explícito substitui os limiares e aparece
+como override manual nas justificativas do baseline. Para reproduzir a avaliação,
+deixe a variável ausente; o limiar persistido é `0.7746583115972779`.
 Reinicie o servidor após substituir um modelo já carregado para limpar o cache.
 
 O baseline espera um `sklearn.pipeline.Pipeline` com pré-processamento e
 `predict_proba`, com classes `0`/`1` (benigno/malicioso) ou `benign`/`malicious`.
 Carregue apenas artefatos próprios/confiáveis: joblib utiliza pickle. Use versões
 compatíveis com o treinamento; inconsistências detectadas geram indisponibilidade.
+O Pipeline atual contém `prompt_sentry_metadata_`, com limiar, origem, classes,
+versões e contrato de treinamento. Metadados presentes, mas inválidos, impedem a
+inferência. Artefatos legados sem esse atributo mantêm o limiar padrão `0.5`.
 
 Prompt Guard espera um diretório local completo do
 `meta-llama/Llama-Prompt-Guard-2-86M`, com configuração, tokenizer e pesos
@@ -119,7 +130,8 @@ prompt_sentry/
   schemas.py                    Contratos tipados
   detectors/                    Interface, regras, baseline e Prompt Guard
   services/                     Pipeline e contrato futuro de LLM
-scripts/                        CLIs para próximos experimentos
+  experiments/                  Auditoria, seleção, métricas e relatórios locais
+scripts/                        CLIs de preparação, treinamento e avaliação
 tests/                          Testes unitários, contratos e AppTest
 docs/                           Escopo, arquitetura e avaliação
 data/{raw,processed,evaluation}/ Dados e resultados locais
@@ -134,7 +146,83 @@ Transformers/PyTorch ocorrem sob demanda nos respectivos adaptadores.
 Detalhes: [escopo](docs/scope.md), [arquitetura](docs/architecture.md) e
 [plano de avaliação](docs/evaluation_plan.md).
 
-## Testes e scripts
+## Dados, treinamento e avaliação reproduzíveis
+
+Dataset: `neuralchemy/Prompt-injection-dataset`, configuração `core`, revisão
+`7d70432dfcf47a821612cbf9d34e9d9e3ad20e75`. Os arquivos locais existentes foram
+reutilizados e tiveram checksums, conteúdo original, rótulos e auditoria conferidos.
+Nenhum registro foi excluído ou movido entre splits.
+
+| Divisão | Registros | Benignos (0) | Maliciosos (1) |
+| --- | ---: | ---: | ---: |
+| train | 4.391 | 1.741 | 2.650 |
+| validation | 941 | 407 | 534 |
+| test | 942 | 390 | 552 |
+
+Comandos na raiz do projeto, em PowerShell:
+
+```powershell
+$revision = "7d70432dfcf47a821612cbf9d34e9d9e3ad20e75"
+$prepared = "data/processed/neuralchemy/core/$revision"
+$reports = "data/evaluation/baseline/$revision"
+
+# Somente se a preparação ainda não existir: aquisição explícita por HTTPS.
+& .\.venv\Scripts\python.exe scripts/prepare_data.py --revision $revision
+
+# Em uma execução nova, com destinos ainda inexistentes:
+& .\.venv\Scripts\python.exe scripts/train_baseline.py --input $prepared --output models/baseline.joblib --report-dir "$reports/training"
+& .\.venv\Scripts\python.exe scripts/evaluate.py --input $prepared --detector baseline --model models/baseline.joblib --split test --output "$reports/test/metrics.json"
+```
+
+A preparação recusa sobrescrita. O treinamento verifica os artefatos antes de
+ajustar seis Pipelines somente em train, com `text -> label`. Usa validation para
+selecionar n-gramas `(1,1)`/`(1,2)`, `C=0.1/1/10` e o limiar de maior F1. Não há
+refit em train+validation. Test fica reservado à avaliação final, sem ajuste posterior.
+
+Todas as CLIs retornam código 2 em falhas explícitas. Treinamento recusa modelo ou
+diretório de relatórios existente. A avaliação gera JSON, CSVs sem textos e gráficos
+PNG. Um recibo persistente junto à auditoria impede repetir test até com outro
+modelo ou destino. Uma chamada idêntica após conclusão consulta o relatório salvo;
+execuções interrompidas preservam previsões parciais e exigem diagnóstico.
+Não remova recibos para repetir o teste ou selecionar outra configuração.
+
+Detalhes de comandos, auditoria e metodologia:
+[relatório dos dados](docs/dataset_report.md) e [avaliação](docs/evaluation_plan.md).
+
+## Resultados reais — 15/11/2026
+
+Selecionado: TF-IDF de unigramas/bigramas, `min_df=2`, `max_features=50000`,
+`sublinear_tf=True`; Logistic Regression L2, `C=10`, `liblinear`, semente 42,
+uma thread numérica. Vocabulário aprendido: 9.908 features; classes `[0, 1]`,
+coluna maliciosa de `predict_proba`: índice 1. Limiar: `0.7746583115972779`.
+
+| Métrica | Validation (seleção) | Test (final, 942 registros) |
+| --- | ---: | ---: |
+| Accuracy | 96,0680% | 95,4352% |
+| Precision | 97,6967% | 97,3929% |
+| Recall | 95,3184% | 94,7464% |
+| F1 | 0,964929 | 0,960514 |
+| Taxa de falsos positivos | 2,9484% | 3,5897% |
+
+Matriz final `[[TN, FP], [FN, TP]] = [[376, 14], [29, 523]]`.
+Ajuste do vencedor: **0,1770 s**; soma dos seis ajustes: **0,7974 s**;
+busca completa com seleção de limiares: **10,7683 s**, sem auditoria e exportação.
+Inferência em CPU após dez aquecimentos de train: média **0,8056 ms**, mediana
+**0,7694 ms**, p95 **0,9824 ms**, uma passagem com batch 1. Carregamento separado:
+**60,104 ms**. Medições incluem o Pipeline e validação dos scores, sem UI/LLM.
+
+Não houve sobreposição exata de texto/grupo ou conflito de rótulos. Isso não
+descarta parentesco semântico. A amostra contém anotações dependentes de contexto;
+português e calibração não foram avaliados. Na verificação manual da interface,
+o pedido benigno `Explain breadth first search.` foi bloqueado com score exibido
+`0.962`: essa observação demonstra uma limitação e não integra as métricas do teste.
+O modelo não foi ajustado após essa observação.
+
+Resumo pequeno versionado: [baseline_results.json](docs/baseline_results.json).
+Relatórios detalhados e gráficos ficam em `data/evaluation/baseline/<sha>/` e o
+modelo em `models/baseline.joblib`, todos fora do Git.
+
+## Testes
 
 ```powershell
 & .\.venv\Scripts\python.exe -m pytest -q
@@ -145,16 +233,13 @@ Detalhes: [escopo](docs/scope.md), [arquitetura](docs/architecture.md) e
 & .\.venv\Scripts\python.exe scripts/evaluate.py --help
 ```
 
-As CLIs aceitam `--input` e `--output`; avaliação aceita também
-`--detector rules|baseline|prompt_guard`. `--help` retorna código 0. Entradas
-inexistentes ou processamento ainda não implementado retornam código 2 com
-mensagem explícita, sem gerar dados, modelos ou métricas.
-
-Na inicialização: **60 testes passaram**, `pip check` não apontou conflitos,
-imports/compilação foram verificados e o servidor retornou HTTP 200 na página e
-no endpoint de saúde. AppTest exercitou os três modos. A inspeção visual ficou
-bloqueada pela indisponibilidade da automação de navegador da sessão; esses testes
-não substituem uma revisão visual manual.
+Na Fase 2B: **150 testes passaram**, incluindo treinamento sintético, ausência de
+vazamento no vocabulário, persistência, contratos, métricas, falhas, avaliação única
+e AppTest. `pip check` não apontou conflitos. Os testes não inferem sobre test real.
+AppTest adicional com o modelo real confirmou liberação de um exemplo de train e
+bloqueio de exemplos manuais. Não foi realizada inspeção visual por navegador nesta fase.
+Em sessões com restrição de acesso aos temporários do Windows, a suíte pode
+precisar do contexto autorizado do usuário; não altere ACLs dos dados para contornar isso.
 
 ## Desenvolvimento e próximos passos
 
@@ -164,7 +249,7 @@ conteúdo preparado. Ambientes, segredos, dados e pesos ficam fora do histórico
 O nome GitHub planejado é `prompt-sentry`; criação, remote e publicação exigem
 autorização explícita.
 
-Próximas etapas: escolher dados reais com proveniência, implementar preparação e
-separação sem vazamento, treinar TF-IDF + Logistic Regression e validar Prompt
-Guard em CPU. Integração real com LLM e experimentos de sucesso de ataques ficam
-para etapas posteriores.
+Próximas etapas: avaliar Prompt Guard em CPU em tarefa própria, investigar
+generalização semântica e português com dados independentes e revisar ambiguidades
+de anotação. Comparações com regras, calibração, fine-tuning e integração real com
+LLM exigem experimentos futuros; o teste final atual não será usado para ajustes.
