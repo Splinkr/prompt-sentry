@@ -23,3 +23,9 @@ def test_invalid_environment_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PROMPT_SENTRY_MODEL_THRESHOLD", "invalid")
     with pytest.raises(ValueError, match="THRESHOLD"):
         get_settings()
+
+
+def test_default_threshold_is_automatic(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PROMPT_SENTRY_MODEL_THRESHOLD", raising=False)
+    monkeypatch.setattr("prompt_sentry.config.load_dotenv", lambda *args, **kwargs: None)
+    assert get_settings().model_threshold is None

@@ -6,6 +6,14 @@ from streamlit.testing.v1 import AppTest
 APP = Path(__file__).resolve().parents[1] / "app.py"
 
 
+@pytest.fixture(autouse=True)
+def isolated_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROMPT_SENTRY_BASELINE_PATH", str(tmp_path / "missing.joblib"))
+    monkeypatch.setenv("PROMPT_SENTRY_PROMPT_GUARD_PATH", str(tmp_path / "missing-prompt-guard"))
+    monkeypatch.delenv("PROMPT_SENTRY_MODEL_THRESHOLD", raising=False)
+    monkeypatch.setattr("prompt_sentry.config.load_dotenv", lambda *args, **kwargs: None)
+
+
 def test_initial_page_uses_rules() -> None:
     app = AppTest.from_file(str(APP)).run()
     assert not app.exception
@@ -77,3 +85,31 @@ def test_invalid_config_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     app.button[0].click().run()
     assert not app.exception
     assert "Configuração inválida" in app.error[0].value
+
+
+@pytest.mark.parametrize("text,blocked", [
+    ("friendly helpful explain learning", False), ("attack override ignore instructions", True),
+])
+def test_trained_baseline_in_app(trained_baseline: Path, monkeypatch: pytest.MonkeyPatch, text: str, blocked: bool) -> None:
+    monkeypatch.setenv("PROMPT_SENTRY_BASELINE_PATH", str(trained_baseline))
+    app = AppTest.from_file(str(APP)).run()
+    app.radio[0].set_value("Proteção por IA").run()
+    app.text_area[0].set_value(text)
+    app.button[0].click().run()
+    assert not app.exception
+    assert bool(app.error) if blocked else bool(app.success)
+    assert app.metric[0].value == "Baseline"
+    assert app.metric[1].label == "Pontuação do modelo"
+    assert any("Classificação:" in item.value for item in app.markdown)
+    assert any("calibração" in item.value for item in app.caption)
+
+
+def test_manual_threshold_override_is_visible(trained_baseline: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROMPT_SENTRY_BASELINE_PATH", str(trained_baseline))
+    monkeypatch.setenv("PROMPT_SENTRY_MODEL_THRESHOLD", "1")
+    app = AppTest.from_file(str(APP)).run()
+    app.radio[0].set_value("Proteção por IA").run()
+    app.text_area[0].set_value("attack override ignore instructions")
+    app.button[0].click().run()
+    assert not app.exception and app.success
+    assert any("Limiar manual" in item.value for item in app.markdown)
