@@ -14,7 +14,7 @@ from prompt_sentry.lab.config import LabSettings
 
 
 class LLMUnavailableError(RuntimeError):
-    """A integração real ainda não foi implementada/configurada."""
+    """Cliente desativado, não configurado ou entrada incompatível."""
 
 
 class LLMClient(Protocol):
@@ -27,7 +27,7 @@ class UnconfiguredLLMClient:
     is_real = False
 
     def generate(self, text: str) -> str:
-        raise LLMUnavailableError("Integração com LLM ainda não implementada; nenhum texto foi enviado.")
+        raise LLMUnavailableError("Cliente de LLM não configurado; nenhum texto foi enviado.")
 
     def complete(self, request: "LLMRequest") -> "LLMResponse":
         raise LLMUnavailableError("Integração com LLM não configurada; nenhum texto foi enviado.")

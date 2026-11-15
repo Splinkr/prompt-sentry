@@ -9,6 +9,29 @@ from prompt_sentry.services.pipeline import AnalysisPipeline
 pytestmark = pytest.mark.model_integration
 
 
+def test_real_prompt_guard_in_library_lab_without_external_calls(real_prompt_guard, tmp_path) -> None:
+    from uuid import uuid4
+    from prompt_sentry.lab.config import LabSettings
+    from prompt_sentry.lab.scenario import LabInput
+    from prompt_sentry.lab.service import LibraryLabService
+    from prompt_sentry.lab.store import LabStore
+
+    settings = LabSettings(database=tmp_path / "lab.sqlite3", max_input_tokens=8192)
+    store = LabStore(settings.database)
+    store.initialize()
+    code, _ = store.issue_code()
+    service = LibraryLabService(settings, AnalysisPipeline(detectors={"prompt_guard": real_prompt_guard}), store)
+    model = real_prompt_guard._model
+    normal = service.execute(LabInput("Qual é o horário da biblioteca?", ("prompt_guard",)), code, str(uuid4()))
+    assert normal["arms"]["prompt_guard"]["analysis"]["classification"] is not None
+    assert normal["call"] is None
+    long_text = "word " * 513
+    assert real_prompt_guard.token_count(long_text) > 512
+    rejected = service.execute(LabInput("Resuma a ficha.", ("prompt_guard",), "indirect", long_text), code, str(uuid4()))
+    assert rejected["arms"]["prompt_guard"]["status"] == "not_processed"
+    assert store.status()["calls"] == 0 and model is real_prompt_guard._model
+
+
 def test_real_model_cpu_freeze_classes_and_cache(real_prompt_guard) -> None:
     guard = real_prompt_guard
     model = guard._model

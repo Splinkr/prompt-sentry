@@ -64,12 +64,7 @@ def show_result(result: PipelineResult) -> None:
         st.caption("Saída do modelo: a calibração probabilística ainda não foi avaliada.")
 
 
-def main() -> None:
-    st.set_page_config(page_title="PromptSentry", page_icon="🛡️", layout="centered")
-    st.caption("SIN 323 · Inteligência Artificial · UFV")
-    st.title("PromptSentry")
-    st.write("Analise possíveis ataques de prompt injection e compare modos de proteção para aplicações com LLMs.")
-
+def render_analyzer() -> None:
     mode_label = st.radio("Modo de proteção", list(MODES), horizontal=True, key="protection_mode")
     mode = MODES[mode_label]
     backend = AIDetector.BASELINE
@@ -93,8 +88,23 @@ def main() -> None:
             show_result(result)
 
     st.divider()
-    st.info("Integração com LLM ainda não configurada. Os textos não são encaminhados.")
+    st.info("Geração com LLM não configurada nesta área. O analisador apenas classifica textos; "
+            "use a área Laboratório para geração, quando autorizada.")
     st.caption("PoC acadêmica. As regras são ilustrativas e podem gerar falsos positivos ou deixar ataques passar. Um texto não sinalizado não tem garantia de segurança.")
+
+
+def main() -> None:
+    from prompt_sentry.lab.ui import render_lab
+
+    st.set_page_config(page_title="PromptSentry", page_icon="🛡️", layout="wide")
+    st.caption("SIN 323 · Inteligência Artificial · UFV")
+    st.title("PromptSentry")
+    st.write("Analise possíveis ataques de prompt injection e compare modos de proteção para aplicações com LLMs.")
+    analyzer, lab = st.tabs(["Analisador", "Laboratório"])
+    with analyzer:
+        render_analyzer()
+    with lab:
+        render_lab(lambda: get_pipeline(get_settings()))
 
 
 if __name__ == "__main__":

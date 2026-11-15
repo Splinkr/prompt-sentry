@@ -135,10 +135,11 @@ class LabStore:
             raise LabAccessError("Código inválido ou revogado.")
         return row
 
-    def begin_run(self, code: str, run_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    def begin_run(self, code: str, run_id: str, payload: dict[str, Any],
+                  identity: dict[str, Any] | None = None) -> dict[str, Any] | None:
         """Retorna resultado existente, ou None para uma única tentativa nova."""
         serialized = encode(payload)
-        fingerprint = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+        fingerprint = hashlib.sha256(encode(identity if identity is not None else payload).encode("utf-8")).hexdigest()
         with self._connection(True) as connection:
             limits, _ = self._policy(connection)
             visitor = self._visitor(connection, code)
@@ -207,9 +208,10 @@ class LabStore:
     def visitor_history(self, code: str, limit: int = 10) -> list[dict[str, Any]]:
         with self._connection() as connection:
             visitor = self._visitor(connection, code)
-            rows = connection.execute("SELECT run_id,created,state,result_json FROM runs WHERE visitor_id=? "
+            rows = connection.execute("SELECT run_id,created,state,input_json,result_json FROM runs WHERE visitor_id=? "
                                       "ORDER BY created DESC LIMIT ?", (visitor["visitor_id"], limit)).fetchall()
             return [{"run_id": r["run_id"], "created": r["created"], "state": r["state"],
+                     "input": json.loads(r["input_json"]),
                      "result": json.loads(r["result_json"]) if r["result_json"] else None} for r in rows]
 
     def status(self) -> dict[str, Any]:

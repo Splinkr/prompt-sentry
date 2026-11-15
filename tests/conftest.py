@@ -11,6 +11,17 @@ from prompt_sentry.experiments.training import train_baseline
 from scripts import prepare_data
 
 
+@pytest.fixture(autouse=True)
+def no_external_llm_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A suíte nunca usa o transporte HTTP real do cliente LLM, mesmo com chaves locais."""
+    import httpx
+
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("Rede externa de LLM proibida nos testes; use MockTransport/double.")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--run-model-integration", action="store_true", default=False,
                      help="Executa testes offline com os pesos reais locais do Prompt Guard.")
