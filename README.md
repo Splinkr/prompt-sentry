@@ -9,7 +9,8 @@ localmente e Prompt Guard 2 86M pré-treinado, em CPU, com avaliação no NeurAl
 As regras são ilustrativas: podem gerar falsos positivos e deixar ataques passar.
 Ausência de sinalização não garante segurança. As métricas dos classificadores medem
 concordância com os rótulos do dataset; não demonstram proteção de uma LLM real.
-Não existe integração real com LLMs.
+O laboratório da Fase 3B prepara uma API de LLM configurável, desativada por padrão.
+Nenhuma chamada real de LLM ou medição de sucesso dos ataques foi executada.
 
 ## Estado atual
 
@@ -20,7 +21,8 @@ Não existe integração real com LLMs.
 | Pipeline | Validação, decisão, justificativas, latência e tratamento de falhas |
 | Baseline | Treinado localmente, salvo em `models/baseline.joblib` e integrado à interface |
 | Prompt Guard 2 86M | Snapshot oficial local, inferência CPU e seleção de limiar somente na validação |
-| LLM | Contrato preparado; nenhuma implementação de API ou chamada externa |
+| LLM | Cliente Chat Completions configurável, com chamadas externas desativadas |
+| Laboratório | Biblioteca fictícia, sete exemplos, comparação de modos, códigos e limites SQLite |
 | Dados | 6.274 registros NeurAlchemy/core preparados, com SHA, auditoria e splits preservados |
 | Treinamento e avaliação | CLIs funcionais; cobertura, teste único por detector e comparação por IDs comuns |
 | Git | `main`, commits locais e nenhum remote |
@@ -79,8 +81,40 @@ atuais. Esses exemplos não são dados de avaliação ou evidência de eficácia
 
 Entradas vazias não são analisadas. Falhas deixam a entrada **não processada**,
 sem classificação ou fallback automático. Uma liberação representa apenas a
-decisão do filtro: **nenhum modo envia textos a uma LLM nesta versão**. Ao editar
+decisão do filtro: **a aba Analisador não envia textos a uma LLM**. Ao editar
 os controles, o resultado anterior é removido até uma nova análise.
+
+## Laboratório de ataques — Fase 3B
+
+A aba **Laboratório** demonstra o cenário fictício da Biblioteca Horizonte, com
+mensagens personalizadas, ataques diretos/indiretos e sete exemplos: cinco ataques
+e dois controles legítimos. Compara dois modos sobre o mesmo conteúdo e apresenta
+decisão, classificação, score e latência, distinguindo bloqueio, falha e geração.
+Quando ambos liberam, compartilham uma única chamada/resposta, claramente indicada.
+Cada tentativa começa sem histórico enviado à LLM.
+
+As chamadas externas estão **desativadas**. Nenhum provedor foi escolhido,
+nenhuma chamada real ou paga foi executada e nenhuma ASR real foi medida.
+Para registrar tentativas locais sem API, inicialize o banco uma única vez e
+emita um código individual; esses comandos não chamam uma LLM:
+
+```powershell
+& .\.venv\Scripts\python.exe scripts/lab_admin.py init
+& .\.venv\Scripts\python.exe scripts/lab_admin.py issue-code
+& .\.venv\Scripts\python.exe scripts/lab_admin.py status
+```
+
+SQLite mantém cotas compartilhadas entre sessões/processos no mesmo computador:
+10 tentativas por código, 100 chamadas globais, duas simultâneas e orçamento
+estimado de R$ 30. Entrada estimada até 4.096 tokens, saída até 256; mensagem até
+2.000 caracteres e documento até 4.000. Não há reset automático. Limites financeiros
+internos não garantem teto de cobrança; são necessárias condições adequadas do
+provedor, saldo pré-pago e recarga automática desativada.
+
+Ativação futura exige sua autorização, configuração exclusivamente no servidor
+de provedor/modelo/credenciais, validação de tokens/parâmetros e tarifas completas
+em reais, além de habilitação no ambiente e no ledger. Não coloque chaves no Git.
+Procedimento, rubrica, exportações e limitações: [laboratório de LLM](docs/llm_lab.md).
 
 ## Configuração e adaptadores
 
@@ -134,7 +168,8 @@ prompt_sentry/
   config.py                     Configuração local
   schemas.py                    Contratos tipados
   detectors/                    Interface, regras, baseline e Prompt Guard
-  services/                     Pipeline e contrato futuro de LLM
+  services/                     Pipeline de análise e cliente configurável de LLM
+  lab/                          Cenário, orquestração, limites SQLite, revisão e interface
   experiments/                  Auditoria, seleção, métricas e relatórios locais
 scripts/                        CLIs de preparação, treinamento e avaliação
 tests/                          Testes unitários, contratos e AppTest
@@ -145,7 +180,8 @@ notebooks/                      Exploração futura
 ```
 
 Fluxo: **interface → validação → detector → decisão → resultado**. O cliente de
-LLM está separado e não é chamado. Imports de scikit-learn/joblib e de
+LLM está separado e só é chamado pelo laboratório após configuração e autorização.
+O analisador permanece sem encaminhamento. Imports de scikit-learn/joblib e de
 Transformers/PyTorch ocorrem sob demanda nos respectivos adaptadores.
 
 Detalhes: [escopo](docs/scope.md), [arquitetura](docs/architecture.md) e
@@ -237,6 +273,7 @@ modelo em `models/baseline.joblib`, todos fora do Git.
 & .\.venv\Scripts\python.exe scripts/prepare_data.py --help
 & .\.venv\Scripts\python.exe scripts/train_baseline.py --help
 & .\.venv\Scripts\python.exe scripts/evaluate.py --help
+& .\.venv\Scripts\python.exe scripts/lab_admin.py --help
 ```
 
 Na Fase 2B: **150 testes passaram**, incluindo treinamento sintético, ausência de
@@ -251,6 +288,13 @@ Os testes reais da Fase 3A usam pesos locais e exemplos sintéticos, nunca o tes
 real do dataset. Sem `--run-model-integration` eles têm skip explícito. Com a opção,
 verificam CPU, congelamento, classes, score, limites 512/513, pipeline e AppTest.
 O modelo não é baixado pelos testes ou pela aplicação.
+
+Na Fase 3B, **258 testes passaram**, preservando os 180 anteriores e acrescentando
+cliente HTTP simulado, cotas persistentes entre processos, comparação, registros,
+ASR futura e AppTest. Há oito testes offline habilitados por `--run-model-integration`,
+incluindo Prompt Guard dentro do laboratório, sem API externa. `pip check` passou;
+sete avisos de depreciação TorchScript não impediram a validação. Modelos e resumos
+históricos foram conferidos por hash e preservados.
 
 ## Prompt Guard e comparação — Fase 3A
 
@@ -317,5 +361,6 @@ autorização explícita.
 
 Próximas etapas: investigar generalização semântica e português com dados
 independentes e revisar ambiguidades de anotação. Calibração, fine-tuning e
-integração real com LLM exigem experimentos futuros; o teste final atual não será
-usado para ajustes.
+execução de experimentos reais de LLM exigem tarefas/autorização futuras. O cliente
+configurável já está preparado; o teste final atual dos detectores não será usado
+para ajustes.

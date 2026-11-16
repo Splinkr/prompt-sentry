@@ -94,9 +94,11 @@ textos no CSV de previsões. Um recibo junto à raiz dos relatórios de prepara�
 protege test contra reexecução; interrupções preservam o CSV parcial. A interface
 não importa os módulos de experimentos, adquire dados ou treina modelos.
 
-`LLMClient.generate(text)` define o contrato futuro; `UnconfiguredLLMClient`
-sempre informa indisponibilidade. O pipeline não o chama: `allow` não representa
-envio ou geração. O código de análise não persiste as entradas nem as envia a APIs.
+`LLMClient.complete(LLMRequest)` retorna `LLMResponse` com texto, modelo,
+identificador, término, consumo opcional e latência. `UnconfiguredLLMClient`
+mantém também `generate(text)` por compatibilidade e sempre informa indisponibilidade.
+O pipeline de análise não chama o cliente: `allow` não representa envio ou geração.
+O analisador não persiste entradas; o laboratório abaixo mantém registros separados.
 
 O tempo usa `perf_counter` e inclui validação/detecção e eventual carregamento
 inicial. Não inclui renderização ou LLM. Experimentos devem separar partidas
@@ -136,3 +138,50 @@ O comparador não executa detectores: valida relatórios e CSVs por hash, ID e r
 recalculando métricas e latência no subconjunto comum aos três detectores. Mantém
 os tempos históricos do baseline identificados. Detalhes e validação real estão
 em [prompt_guard_evaluation.md](prompt_guard_evaluation.md).
+
+## Extensão da Fase 3B
+
+```mermaid
+flowchart TD
+    UI[Laboratório Streamlit] --> S[LibraryLabService]
+    S --> I[Entrada e cenário fictício validados]
+    I --> Q[SQLite: código e cota de tentativa]
+    Q --> P[AnalysisPipeline: mesmos textos nos modos selecionados]
+    P -->|Bloqueado ou não processado| O[Registro e resultado por modo]
+    P -->|Um ou dois modos liberados| G[Configuração e reserva global SQLite]
+    G -->|Desativado ou limite| O
+    G -->|Autorizado| C[Uma chamada Chat Completions]
+    C --> R[Resposta ou falha, reconciliação do consumo]
+    R --> O
+```
+
+`prompt_sentry/lab/` separa cenário, configuração, ledger, orquestração, revisão e
+apresentação. A interface não implementa detecção nem transporte HTTP. Reutiliza
+o pipeline em cache, sem recarregar modelos entre interações. Nenhuma construção
+do cliente ou renderização da página inicia uma chamada de LLM.
+
+`LabInput` contém mensagem, documento opcional, tipo direto/indireto, objetivo,
+natureza e um ou dois modos. Produz exatamente duas mensagens: instruções fixas
+de sistema e conteúdo não confiável do usuário. A mensagem de usuário inteira é
+usada pelos detectores; metadados de avaliação não entram no prompt ou nas features.
+Os modos são filtros: não modificam o prompt da LLM. Duas liberações compartilham
+uma resposta e um recibo; um bloqueio nunca recebe a resposta do outro modo.
+
+`LabSettings` é configuração do servidor, independente de `Settings` dos
+detectores. Credencial tem representação oculta e não integra o protocolo público.
+O cliente usa HTTPX assíncrono internamente com timeout total, exposto por contrato
+síncrono ao serviço Streamlit. API não configurada, falha de detector e erro HTTP
+são estados diferentes. Respostas são renderizadas como código, sem HTML executável.
+
+O ledger tem política, visitantes, execuções, chamadas e revisões. SQLite/WAL e
+transações imediatas coordenam sessões/processos no mesmo host. Banco ausente não
+é criado pelo app; erro impede envio. UUID e fingerprint impedem reenvio de uma
+execução concluída/interrompida; `session_state` guarda somente controles e último
+resultado, nunca a autoridade sobre limites globais. O histórico persistido não é
+reutilizado como contexto da LLM.
+
+As reservas precedem a API; dinheiro usa inteiros em micro-reais. Falhas incertas
+mantêm reserva, sem retries. CLI administra códigos, chave global, exportações e
+revisões. Somente hashes de códigos são persistidos. Documentação operacional e
+ASR futura: [llm_lab.md](llm_lab.md). O orçamento é estimado e depende também das
+condições de cobrança do provedor; não existe garantia financeira só pelo ledger.

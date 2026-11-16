@@ -41,15 +41,32 @@ com pesos fixos em CPU e somente seleção de limiar em validation. Registra lim
 de contexto, cobertura e comparação de regras/baseline/Prompt Guard nos IDs comuns,
 reutilizando as previsões do baseline. Não inclui fine-tuning ou integração com LLM.
 
+## Fase 3B
+
+Laboratório local no Streamlit para a Biblioteca Horizonte fictícia, com cinco
+ataques demonstrativos e dois controles, entradas diretas e documentos indiretos.
+Compara dois filtros sobre o mesmo conteúdo; quando ambos liberam, compartilha
+uma resposta real. A camada de API Chat Completions é configurável, permanece
+desativada e não fixa provedor/modelo. Nesta entrega a API foi validada somente
+com doubles, sem chamada real ou paga, contratação, fine-tuning ou deploy.
+
+Inclui códigos individuais, cotas em SQLite compartilhado no mesmo host,
+concorrência, orçamento estimado, registros locais, revisão e estrutura futura de
+ASR. Não representa solução de identidade ou segurança para exposição pública.
+Ativação futura requer autorização, perfil compatível e condições de cobrança
+adequadas; os limites internos não garantem teto financeiro.
+
 ## Evolução prevista e exclusões
 
 Etapas futuras incluem generalização para português e fontes independentes e
-possível fine-tuning. Uma integração com LLM poderá permitir
-experimentos de sucesso de ataques, com protocolo definido e chamadas autorizadas.
+possível fine-tuning. Experimentos reais contra LLM poderão usar o laboratório
+preparado, após escolha/autorização de provedor e chamadas, sem reutilizar test
+dos detectores para novos ajustes.
 
-A Fase 2B não inclui fine-tuning, instalação de Transformers, download de pesos
+Historicamente, a Fase 2B não incluiu fine-tuning, instalação de Transformers, download de pesos
 Prompt Guard, chamadas reais a LLMs, publicação no GitHub, hospedagem pública,
-autenticação, banco de dados ou infraestrutura distribuída. Dataset, modelo e
+autenticação, banco de dados ou infraestrutura distribuída. A Fase 3B acrescenta
+códigos de acesso e SQLite local, sem infraestrutura distribuída. Dataset, modelo e
 relatórios completos permanecem locais, fora do Git; somente código, testes,
 documentação e um resumo pequeno dos resultados são versionados.
 
