@@ -7,6 +7,7 @@ venv/
 env/
 .python-runtime/
 .pytest_cache/
+.pytest_tmp/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -20,6 +21,7 @@ dist/
 .env
 .env.*
 !.env.example
+!deploy/.env.prod.example
 .streamlit/secrets.toml
 credentials*.json
 secrets*.json

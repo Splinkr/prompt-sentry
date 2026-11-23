@@ -1,0 +1,9 @@
+# Override opcional (NÃO aplicado por padrão) para anexar o container promptsentry
+# à rede externa `edge` SOMENTE após autorização explícita de um provedor de LLM,
+# saldo pré-pago verificado, configuração completa em deploy/.env.prod e habilitação
+# persistente via scripts/lab_admin.py enable.
+services:
+  promptsentry:
+    networks:
+      - backend
+      - edge

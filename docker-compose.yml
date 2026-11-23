@@ -1,0 +1,47 @@
+services:
+  promptsentry:
+    platform: "${PROMPT_SENTRY_PLATFORM:-linux/amd64}"
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: promptsentry:local
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:8501:8501"
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      PROMPT_SENTRY_BASELINE_PATH: /app/models/baseline.joblib
+      PROMPT_SENTRY_PROMPT_GUARD_PATH: /app/models/prompt-guard-2-86m
+      PROMPT_SENTRY_LAB_DATABASE: /app/data/lab/lab.sqlite3
+      PROMPT_SENTRY_LAB_ENABLED: "${PROMPT_SENTRY_LAB_ENABLED:-false}"
+      PROMPT_SENTRY_LAB_PROFILE_APPROVED: "${PROMPT_SENTRY_LAB_PROFILE_APPROVED:-false}"
+      PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION: "${PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION:-true}"
+    volumes:
+      - ./models:/app/models:ro
+      - ./data/lab:/app/data/lab
+    cpus: "1.75"
+    mem_limit: "6g"
+    mem_reservation: "2g"
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=5); body = resp.read().strip(); raise SystemExit(0 if resp.status == 200 and body == b'ok' else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s

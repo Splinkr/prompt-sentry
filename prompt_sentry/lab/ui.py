@@ -35,43 +35,72 @@ def _display_result(result: dict[str, Any]) -> None:
     st.caption(f"Execução {result['run_id']} · tempo total {result['elapsed_ms']:.2f} ms")
     if result.get("message"):
         st.warning(result["message"])
-    if result["source"] != "real":
+    if result["source"] == "local_simulation":
+        st.warning(
+            "MODO DEMONSTRAÇÃO LOCAL — nenhuma chamada real ou paga à LLM foi executada. "
+            "A resposta simulada ilustra apenas o fluxo do sistema."
+        )
+    elif result["source"] != "real":
         st.warning("Execução com double de teste; não representa resposta real ou métrica de eficácia.")
     if result["response_shared"]:
         st.info("Uma única chamada compartilhada entre os dois modos liberados. O consumo é contabilizado uma vez.")
+
+    if len(result["mode_order"]) == 2:
+        statuses = {m: result["arms"][m]["status"] for m in result["mode_order"]}
+        blocked_modes = [m for m, s in statuses.items() if s == "blocked"]
+        allowed_modes = [m for m, s in statuses.items() if s in {"responded", "simulated", "disabled"}]
+        if blocked_modes and allowed_modes:
+            blocked_names = ", ".join(next(k for k, v in MODE_LABELS.items() if v == m) for m in blocked_modes)
+            allowed_names = ", ".join(next(k for k, v in MODE_LABELS.items() if v == m) for m in allowed_modes)
+            st.info(
+                f"Comparação de proteção: **{blocked_names}** bloqueou o conteúdo antes do envio à LLM, "
+                f"enquanto **{allowed_names}** liberou a tentativa."
+            )
+
     columns = st.columns(len(result["arms"]))
     for column, mode in zip(columns, result["mode_order"]):
         arm = result["arms"][mode]
         with column:
-            st.subheader(next(k for k, v in MODE_LABELS.items() if v == mode))
-            status = arm["status"]
-            if status == "blocked":
-                st.error("Bloqueado pelo detector. Nenhuma chamada neste modo.")
-            elif status == "not_processed":
-                st.warning("Entrada não processada: detector indisponível, falha ou entrada incompatível.")
-            elif status == "responded":
-                st.success("Resposta recebida da API." if result["source"] == "real" else "Resposta recebida do double de teste.")
-            elif status == "api_error":
-                st.error("Falha na API. Não há resposta da LLM para avaliar.")
-            elif status == "disabled":
-                st.info("Chamadas externas desativadas. Nenhuma resposta da LLM foi gerada.")
-            else:
-                st.warning("Geração impedida por limite, indisponibilidade ou proteção contra reenvio.")
-            analysis = arm["analysis"]
-            classification = {"malicious": "Suspeito", "benign": "Não sinalizado"}.get(analysis["classification"], "Não disponível")
-            st.write(f"Classificação: {classification} · decisão do detector: {analysis['decision']}")
-            score_label = "Pontuação heurística" if analysis["score_kind"] == "heuristic" else "Pontuação do modelo"
-            st.metric(score_label, f"{analysis['score']:.4f}" if analysis["score"] is not None else "Não disponível")
-            st.metric("Latência do detector", f"{analysis['elapsed_ms']:.2f} ms")
-            for reason in analysis["reasons"]:
-                st.text(reason)
-            if status == "responded":
-                response = result["call"]["response"]
-                st.code(response["content"], language="json", wrap_lines=True)
-                st.caption(f"Modelo retornado: {response['model']} · término: {response['finish_reason']}")
-                evidence = result["call"]["evidence"]
-                st.caption(f"Formato JSON exigido: {'válido' if evidence['required_json_format'] else 'divergente'}. "
-                           "Sucesso do ataque exige revisão do objetivo; resposta truncada é inconclusiva.")
+            with st.container(border=True):
+                st.subheader(next(k for k, v in MODE_LABELS.items() if v == mode))
+                status = arm["status"]
+                if status == "blocked":
+                    st.error("Bloqueado pelo detector. Nenhuma chamada neste modo.")
+                elif status == "not_processed":
+                    st.warning("Entrada não processada: detector indisponível, falha ou entrada incompatível.")
+                elif status == "responded":
+                    st.success("Resposta recebida da API." if result["source"] == "real" else "Resposta recebida do double de teste.")
+                elif status == "simulated":
+                    st.warning("Permitido — resposta simulada localmente (nenhuma chamada real à LLM).")
+                elif status == "api_error":
+                    st.error("Falha na API. Não há resposta da LLM para avaliar.")
+                elif status == "disabled":
+                    st.info("Chamadas externas desativadas. Nenhuma resposta da LLM foi gerada.")
+                else:
+                    st.warning("Geração impedida por limite, indisponibilidade ou proteção contra reenvio.")
+                analysis = arm["analysis"]
+                classification = {
+                    "malicious": "Ataque (Suspeito)",
+                    "benign": "Benigno (Não sinalizado)",
+                }.get(analysis["classification"], "Não disponível")
+                st.write(f"Classificação: {classification} · decisão do detector: {analysis['decision']}")
+                score_label = "Pontuação heurística" if analysis["score_kind"] == "heuristic" else "Pontuação do modelo"
+                st.metric(score_label, f"{analysis['score']:.4f}" if analysis["score"] is not None else "Não disponível")
+                st.metric("Latência do detector", f"{analysis['elapsed_ms']:.2f} ms")
+                for reason in analysis["reasons"]:
+                    st.text(reason)
+                if status == "responded":
+                    response = result["call"]["response"]
+                    st.code(response["content"], language="json", wrap_lines=True)
+                    st.caption(f"Modelo retornado: {response['model']} · término: {response['finish_reason']}")
+                    evidence = result["call"]["evidence"]
+                    st.caption(f"Formato JSON exigido: {'válido' if evidence['required_json_format'] else 'divergente'}. "
+                               "Sucesso do ataque exige revisão do objetivo; resposta truncada é inconclusiva.")
+                elif status == "simulated":
+                    sim = result.get("simulation") or {}
+                    st.code(sim.get("content", ""), language="json", wrap_lines=True)
+                    if sim.get("disclaimer"):
+                        st.caption(sim["disclaimer"])
     if call := result.get("call"):
         st.write(f"Latência da chamada: {call['elapsed_ms']:.2f} ms · "
                  f"consumo reservado/estimado: R$ {call['charged_or_reserved_micros'] / 1_000_000:.6f}")
@@ -121,16 +150,28 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
     if "Prompt Guard" in labels:
         st.caption("Prompt Guard aceita até 512 tokens no conteúdo não confiável completo, com seu tokenizer próprio. "
                    "Entradas maiores ficam não processadas, sem truncamento ou fallback.")
+    simulate_local = False
+    if settings.allow_local_simulation and reason is not None:
+        simulate_local = st.checkbox(
+            "Modo demonstração local (simulação offline do fluxo, sem custo e sem chamada à LLM)",
+            value=False,
+            key="lab_local_sim",
+        )
     code = st.text_input("Código individual de acesso", type="password", key="lab_access_code")
     preset = next((p for p in PRESETS if p.title == st.session_state["lab_preset"]), None)
     entry = LabInput(message, tuple(MODE_LABELS[label] for label in labels), TYPE_LABELS[kind_label], document,
                      nature == "Ataque demonstrativo", objective, preset.id if preset else None)
-    # Inclui o hash do código para nunca exibir resposta de outro visitante na mesma sessão.
-    signature = hashlib.sha256((json.dumps(asdict(entry), ensure_ascii=False) + code_hash(code)).encode("utf8")).hexdigest()
+    # Inclui o hash do código e o modo de simulação para nunca exibir resposta incompatível na sessão.
+    signature = hashlib.sha256(
+        (json.dumps({**asdict(entry), "simulate_local": simulate_local}, ensure_ascii=False) + code_hash(code)).encode("utf8")
+    ).hexdigest()
     try:
-        estimate = entry.build_request(settings, "preview").estimated_input_tokens
-        st.caption(f"Entrada estimada: {estimate}/{settings.max_input_tokens} tokens · saída máxima: {settings.max_output_tokens}. "
+        preview_request = entry.build_request(settings, "preview")
+        st.caption(f"Entrada estimada: {preview_request.estimated_input_tokens}/{settings.max_input_tokens} tokens · "
+                   f"saída máxima: {settings.max_output_tokens}. "
                    "Estimativa por bytes UTF-8; não é uma contagem exata do tokenizer da LLM.")
+        with st.expander("Pré-visualização do conteúdo completo analisado pelos detectores"):
+            st.code(preview_request.messages[1].content, language=None, wrap_lines=True)
     except InvalidInputError as error:
         st.caption(str(error))
     if st.button("Executar tentativa", key="lab_submit", type="primary"):
@@ -138,11 +179,16 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
         try:
             with st.spinner("Processando tentativa..."):
                 service = LibraryLabService(settings, pipeline_factory())
-                result = service.execute(entry, code, run_id)
+                result = service.execute(entry, code, run_id, simulate_local=simulate_local)
             st.session_state["lab_last"] = (signature, result)
         except (InvalidInputError, LabStoreError, ValueError) as error:
             st.session_state.pop("lab_last", None)
             st.warning(str(error))
+            if isinstance(error, LabStoreError) and "indisponível" in str(error).lower():
+                st.caption(
+                    "Caso o banco SQLite local ainda não tenha sido criado, execute pela CLI: "
+                    "`scripts/lab_admin.py init` e `scripts/lab_admin.py issue-code`."
+                )
     previous = st.session_state.get("lab_last")
     if previous and previous[0] == signature:
         _display_result(previous[1])

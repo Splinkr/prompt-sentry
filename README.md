@@ -25,6 +25,7 @@ Nenhuma chamada real de LLM ou medição de sucesso dos ataques foi executada.
 | Laboratório | Biblioteca fictícia, sete exemplos, comparação de modos, códigos e limites SQLite |
 | Dados | 6.274 registros NeurAlchemy/core preparados, com SHA, auditoria e splits preservados |
 | Treinamento e avaliação | CLIs funcionais; cobertura, teste único por detector e comparação por IDs comuns |
+| Preparação para deploy | Lock ARM64, Docker, Caddy HTTPS, verificação offline e backup WAL (não implantado) |
 | Git | `main`, commits locais e nenhum remote |
 
 O baseline real foi validado na CLI e via AppTest. Dados e modelo ficam apenas
@@ -350,6 +351,50 @@ A comparação reutiliza o relatório/CSV do baseline da Fase 2B e não executa 
 novamente no teste. Se esses artefatos estiverem ausentes/alterados, interrompe a
 comparação. Entradas acima de 512 tokens têm cobertura e rejeição explícitas; a
 tabela sobre o subconjunto comum utiliza exatamente os mesmos IDs nos três modos.
+
+## Execução local (Windows / Docker AMD64) e preparo para produção
+
+### Subir a interface web com Docker (Linux AMD64)
+
+Com os pesos em `models/` já preparados e o banco do laboratório inicializado uma
+única vez (se ainda não existir):
+
+```powershell
+# Inicializar ledger SQLite e emitir um código individual para o laboratório (opcional para a aba Analisador)
+& .\.venv\Scripts\python.exe scripts/lab_admin.py init
+& .\.venv\Scripts\python.exe scripts/lab_admin.py issue-code
+
+# Subir aplicação em http://localhost:8501 (Linux AMD64, CPU-only, API paga desativada)
+docker compose up --build
+```
+
+No modo Docker local (`docker-compose.yml`), `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION`
+vem habilitado (`true`) para permitir testar o fluxo completo do laboratório sem
+custos, enquanto chamadas pagas externas permanecem bloqueadas por padrão
+(`PROMPT_SENTRY_LAB_ENABLED=false`).
+
+### Subir a interface diretamente no Windows (`.venv`)
+
+```powershell
+& .\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Acesse `http://localhost:8501`. Para testar a simulação local offline na aba
+Laboratório pela `.venv`, defina `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION=true` no
+`.env` local (nunca habilite chamada paga sem autorização explícita).
+
+### Preparação para deploy na nuvem (Hetzner Ubuntu 24.04 AMD64 / Oracle ARM64)
+
+A Fase 4A e os ajustes de AMD64 preparam o projeto para hospedagem em VPS Linux
+(`x86_64` na Hetzner Cloud com Ubuntu 24.04, ou `aarch64` na Oracle Cloud Always Free),
+sem realizar deploy remoto ou chamadas reais à LLM:
+
+- Dependências de produção fixadas para `linux/amd64` em [requirements-prod-linux-amd64.txt](requirements-prod-linux-amd64.txt) e para `linux/arm64` em [requirements-prod-linux-arm64.txt](requirements-prod-linux-arm64.txt).
+- Containerização em [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), [docker-compose.yml](docker-compose.yml) (uso local na porta `127.0.0.1:8501`) e [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml) (produção com Caddy HTTPS, porta 8501 não exposta publicamente e rede interna `backend` com `internal: true`).
+- Comando futuro em produção (Hetzner Ubuntu 24.04 AMD64): `docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod up -d --build`.
+- Reverse proxy HTTPS em [deploy/caddy/Caddyfile](deploy/caddy/Caddyfile) (Caddy `2.11.9-alpine`) e modelo sem segredos em [deploy/.env.prod.example](deploy/.env.prod.example).
+- Scripts operacionais offline: [scripts/verify_deployment.py](scripts/verify_deployment.py) e [scripts/lab_backup.py](scripts/lab_backup.py).
+- Guia operacional completo: [deploy na Oracle Cloud](docs/deployment_oracle.md). Build Docker real em máquina com Docker Engine permanece pendente onde o Docker não estiver instalado.
 
 ## Desenvolvimento e próximos passos
 

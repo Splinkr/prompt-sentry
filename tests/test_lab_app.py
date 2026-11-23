@@ -155,3 +155,28 @@ def test_chat_completions_transport_inside_streamlit(lab_app, monkeypatch) -> No
     assert not app.exception and len(requests) == 1 and store.status()["calls"] == 1
     assert any("Resposta HTTP exclusivamente de teste" in item.value for item in app.code)
     assert store.records()[0]["input"]["source"] == "double"
+
+
+def test_local_simulation_checkbox_in_lab_app(lab_app, monkeypatch) -> None:
+    app, client, store, code, settings = lab_app
+    disabled_with_sim = replace(settings, enabled=False, profile_approved=False, allow_local_simulation=True)
+    monkeypatch.setattr("prompt_sentry.lab.ui.get_lab_settings", lambda: disabled_with_sim)
+    app.run()
+    assert not app.exception
+    assert not app.checkbox(key="lab_local_sim").value
+
+    # Sem marcar a simulação, continua indicando chamadas desativadas.
+    app.text_input(key="lab_access_code").set_value(code)
+    app.button(key="lab_submit").click().run()
+    assert any("Nenhuma resposta da LLM foi gerada" in i.value for i in app.info)
+    assert not client.calls and store.status()["calls"] == 0
+
+    # Marcando simulação + comparação entre Sem proteção e Regras em ataque direto.
+    app.selectbox(key="lab_preset").set_value(PRESETS[2].title).run()
+    app.checkbox(key="lab_compare").set_value(True).run()
+    app.checkbox(key="lab_local_sim").set_value(True).run()
+    app.button(key="lab_submit").click().run()
+    assert not app.exception and not client.calls and store.status()["calls"] == 0
+    assert any("MODO DEMONSTRAÇÃO LOCAL" in w.value for w in app.warning)
+    assert any("Bloqueado pelo detector" in e.value for e in app.error)
+    assert any("SIMULAÇÃO LOCAL" in c.value for c in app.code)

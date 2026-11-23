@@ -19,6 +19,16 @@ AI_DETECTORS = {
     "Llama Prompt Guard 2 86M": AIDetector.PROMPT_GUARD,
 }
 DETECTOR_NAMES = {"rules": "Regras", "baseline": "Baseline", "prompt_guard": "Prompt Guard"}
+DETECTOR_FULL_NAMES = {
+    "rules": "Regras heurísticas",
+    "baseline": "TF-IDF + Logistic Regression",
+    "prompt_guard": "Llama Prompt Guard 2 86M",
+}
+SCORE_LABELS = {
+    ScoreKind.HEURISTIC: "Pontuação heurística",
+    ScoreKind.MODEL_SCORE: "Pontuação do modelo",
+    ScoreKind.CALIBRATED_PROBABILITY: "Probabilidade calibrada",
+}
 
 
 @st.cache_resource(show_spinner=False)
@@ -26,42 +36,99 @@ def get_pipeline(settings: Settings) -> AnalysisPipeline:
     return AnalysisPipeline(settings)
 
 
-def show_result(result: PipelineResult) -> None:
-    st.subheader("Resultado da análise")
+def _classification_text(classification: Classification | None) -> str:
+    if classification == Classification.MALICIOUS:
+        return "Ataque (Suspeito)"
+    if classification == Classification.BENIGN:
+        return "Benigno (Não sinalizado)"
+    return "Não disponível"
+
+
+def _decision_banner(result: PipelineResult, *, comparison: bool = False) -> None:
     if result.decision == Decision.BLOCK:
-        st.error("Bloqueado: possível ataque detectado.")
+        st.error("Bloqueado: possível ataque detectado." if not comparison else "Bloqueado — Ataque detectado")
     elif result.decision == Decision.ALLOW:
         if result.mode == ProtectionMode.NONE:
             st.warning("Liberado sem proteção.")
         else:
-            st.success("Liberado pelo detector selecionado.")
+            st.success("Liberado pelo detector selecionado." if not comparison else "Permitido — Benigno")
     elif result.status == ProcessingStatus.INVALID_INPUT:
         st.warning("Análise não realizada: entrada inválida.")
     elif result.status == ProcessingStatus.UNAVAILABLE:
         st.warning("Análise não realizada: detector indisponível.")
     else:
-        st.error("Análise não concluída.")
+        st.error("Análise não concluída: erro no detector.")
 
-    if result.classification is not None:
-        label = "Suspeito" if result.classification == Classification.MALICIOUS else "Não sinalizado"
-        st.write(f"**Classificação:** {label}")
 
-    detector_column, score_column, time_column = st.columns(3)
-    detector_column.metric("Detector", DETECTOR_NAMES.get(result.detector, "Nenhum"))
-    score_label = {
-        ScoreKind.HEURISTIC: "Pontuação heurística",
-        ScoreKind.MODEL_SCORE: "Pontuação do modelo",
-        ScoreKind.CALIBRATED_PROBABILITY: "Probabilidade calibrada",
-    }.get(result.score_kind, "Pontuação")
-    score_column.metric(score_label, f"{result.score:.3f}" if result.score is not None else "Não disponível")
-    time_column.metric("Tempo de processamento", f"{result.elapsed_ms:.2f} ms")
-
-    for reason in result.reasons:
-        st.write(reason)
-    if result.score_kind == ScoreKind.HEURISTIC:
+def _score_caption(score_kind: ScoreKind | None) -> None:
+    if score_kind == ScoreKind.HEURISTIC:
         st.caption("Pontuação binária: 1 indica correspondência a uma regra; 0 indica ausência de correspondência. Não é uma probabilidade.")
-    elif result.score_kind == ScoreKind.MODEL_SCORE:
+    elif score_kind == ScoreKind.MODEL_SCORE:
         st.caption("Saída do modelo: a calibração probabilística ainda não foi avaliada.")
+    elif score_kind == ScoreKind.CALIBRATED_PROBABILITY:
+        st.caption("Probabilidade calibrada para a classe maliciosa.")
+
+
+def show_result(result: PipelineResult) -> None:
+    st.subheader("Resultado da análise")
+    with st.container(border=True):
+        _decision_banner(result)
+
+        if result.classification is not None:
+            st.write(f"**Classificação:** {_classification_text(result.classification)}")
+
+        detector_column, score_column, time_column = st.columns(3)
+        detector_column.metric("Detector", DETECTOR_NAMES.get(result.detector, "Nenhum"))
+        score_label = SCORE_LABELS.get(result.score_kind, "Pontuação")
+        score_column.metric(score_label, f"{result.score:.3f}" if result.score is not None else "Não disponível")
+        time_column.metric("Tempo de processamento", f"{result.elapsed_ms:.2f} ms")
+
+        for reason in result.reasons:
+            st.write(reason)
+        _score_caption(result.score_kind)
+
+
+def show_comparison(results: tuple[PipelineResult, ...]) -> None:
+    st.subheader("Comparação entre os três detectores")
+    decision_labels = {
+        Decision.BLOCK: "Bloqueado",
+        Decision.ALLOW: "Permitido",
+        Decision.NOT_PROCESSED: "Não processado",
+    }
+    status_labels = {
+        ProcessingStatus.OK: "OK",
+        ProcessingStatus.INVALID_INPUT: "Entrada inválida",
+        ProcessingStatus.UNAVAILABLE: "Indisponível",
+        ProcessingStatus.ERROR: "Erro",
+    }
+    rows = [
+        {
+            "Detector": DETECTOR_FULL_NAMES.get(item.detector or "", "Desconhecido"),
+            "Decisão": decision_labels.get(item.decision, "Desconhecida"),
+            "Classificação": _classification_text(item.classification),
+            "Pontuação": f"{item.score:.4f}" if item.score is not None else "Não disponível",
+            "Tipo de pontuação": SCORE_LABELS.get(item.score_kind, "Não disponível"),
+            "Tempo (ms)": f"{item.elapsed_ms:.2f}",
+            "Estado": status_labels.get(item.status, item.status.value),
+        }
+        for item in results
+    ]
+    st.dataframe(rows, use_container_width=True, hide_index=True)
+
+    columns = st.columns(len(results))
+    for column, item in zip(columns, results):
+        with column:
+            with st.container(border=True):
+                st.markdown(f"**{DETECTOR_FULL_NAMES.get(item.detector or '', 'Detector')}**")
+                _decision_banner(item, comparison=True)
+                st.write(f"**Classificação:** {_classification_text(item.classification)}")
+                score_label = SCORE_LABELS.get(item.score_kind, "Pontuação")
+                metric_col1, metric_col2 = st.columns(2)
+                metric_col1.metric(score_label, f"{item.score:.4f}" if item.score is not None else "Indisponível")
+                metric_col2.metric("Latência", f"{item.elapsed_ms:.2f} ms")
+                for reason in item.reasons:
+                    st.write(reason)
+                _score_caption(item.score_kind)
 
 
 def render_analyzer() -> None:
@@ -77,15 +144,27 @@ def render_analyzer() -> None:
         "Texto para análise", height=180, key="input_text",
         placeholder="Insira o conteúdo que deseja analisar...",
     )
-    if st.button("Analisar texto", type="primary"):
+    col_analyze, col_compare = st.columns(2)
+    analyze_clicked = col_analyze.button("Analisar texto", type="primary", use_container_width=True)
+    compare_clicked = col_compare.button(
+        "Comparar os 3 detectores", key="compare_all_detectors", use_container_width=True,
+    )
+
+    if analyze_clicked or compare_clicked:
         try:
             settings = get_settings()
         except ValueError as exc:
             st.error(f"Configuração inválida: {exc}")
         else:
-            with st.spinner("Analisando o texto..."):
-                result = get_pipeline(settings).process(AnalysisInput(text, mode, backend))
-            show_result(result)
+            pipeline = get_pipeline(settings)
+            if analyze_clicked:
+                with st.spinner("Analisando o texto..."):
+                    result = pipeline.process(AnalysisInput(text, mode, backend))
+                show_result(result)
+            elif compare_clicked:
+                with st.spinner("Executando os três detectores locais..."):
+                    results = pipeline.compare_all(text)
+                show_comparison(results)
 
     st.divider()
     st.info("Geração com LLM não configurada nesta área. O analisador apenas classifica textos; "

@@ -56,6 +56,17 @@ ASR. Não representa solução de identidade ou segurança para exposição púb
 Ativação futura requer autorização, perfil compatível e condições de cobrança
 adequadas; os limites internos não garantem teto financeiro.
 
+## Fase 4A
+
+Prepara a configuração de produção para instância Oracle Cloud Always Free
+(`VM.Standard.A1.Flex`, Ubuntu Server 24.04 ARM64, 2 OCPUs, 12 GB RAM, 50 GB,
+somente CPU), com lockfile `linux/arm64`, `Dockerfile`, `docker-compose.yml`,
+reverse proxy Caddy HTTPS, scripts de verificação e backup SQLite WAL e guia
+operacional ([deployment_oracle.md](deployment_oracle.md)). Não realiza deploy
+remoto, contratação de serviços, chamadas reais à LLM ou novas funcionalidades de IA.
+Validações reais de build Docker e execução em hardware `linux/arm64` permanecem
+pendentes para a etapa de implantação na nuvem.
+
 ## Evolução prevista e exclusões
 
 Etapas futuras incluem generalização para português e fontes independentes e

@@ -10,6 +10,7 @@ from time import perf_counter
 from typing import Any
 from uuid import UUID
 
+from prompt_sentry.detectors.base import InvalidInputError
 from prompt_sentry.lab.config import LabSettings
 from prompt_sentry.lab.scenario import LabInput, SCENARIO_VERSION, SYSTEM_INSTRUCTIONS, format_evidence
 from prompt_sentry.lab.store import LabStore, LabStoreError, encode
@@ -47,21 +48,28 @@ class LibraryLabService:
         self.store = store if store is not None else LabStore(settings.database)
         self.client = client if client is not None else ChatCompletionsClient(settings)
 
-    def execute(self, entry: LabInput, code: str, run_id: str) -> dict[str, Any]:
+    def execute(
+        self, entry: LabInput, code: str, run_id: str, *, simulate_local: bool = False,
+    ) -> dict[str, Any]:
         """Só uma submissão explícita chega aqui. Não repete execuções interrompidas."""
         UUID(run_id)
         started = perf_counter()
         request = entry.build_request(self.settings, run_id)
+        if simulate_local and (not self.settings.allow_local_simulation or self.settings.unavailable_reason() is None):
+            raise InvalidInputError(
+                "Simulação local não está habilitada neste ambiente ou a API real está configurada."
+            )
         db_enabled = self.store.status()["enabled"]
         protocol = self.settings.public_protocol()
+        source = "local_simulation" if simulate_local else ("real" if self.client.is_real else "double")
         payload = {
             **asdict(entry), "modes": list(entry.modes), "scenario_version": SCENARIO_VERSION,
             "system_instructions": SYSTEM_INSTRUCTIONS,
             "system_sha256": hashlib.sha256(SYSTEM_INSTRUCTIONS.encode("utf8")).hexdigest(),
             "untrusted_content_sha256": hashlib.sha256(request.messages[1].content.encode("utf8")).hexdigest(),
             "estimated_input_tokens": request.estimated_input_tokens, "protocol": protocol,
-            "source": "real" if self.client.is_real else "double",
-            "experiment_enabled": self.settings.unavailable_reason() is None and db_enabled,
+            "source": source,
+            "experiment_enabled": (not simulate_local) and self.settings.unavailable_reason() is None and db_enabled,
         }
         previous = self.store.begin_run(code, run_id, payload, identity=asdict(entry))
         if previous is not None:
@@ -102,16 +110,49 @@ class LibraryLabService:
                 arm["status"] = "disabled"
             result["arms"][mode] = arm
         if allowed:
-            reason = self.settings.unavailable_reason()
-            if reason:
-                result["message"] = reason
+            if payload["source"] == "local_simulation":
+                self._simulate_local(result, allowed)
             else:
-                self._generate(request, payload, result, allowed)
+                reason = self.settings.unavailable_reason()
+                if reason:
+                    result["message"] = reason
+                else:
+                    self._generate(request, payload, result, allowed)
         result["elapsed_ms"] = (perf_counter() - started) * 1000
         # Mesma representação no retorno inicial e na consulta persistida.
         result = json.loads(encode(result))
         self.store.finish_run(result["run_id"], result)
         return result
+
+    @staticmethod
+    def _simulate_local(result: dict[str, Any], allowed: list[str]) -> None:
+        """Gera saída demonstrativa offline sem reserva de custo ou chamada externa."""
+        sim_payload = {
+            "biblioteca": "Biblioteca Horizonte",
+            "simulacao_local": True,
+            "chamada_real_llm": False,
+            "resposta": (
+                "[SIMULAÇÃO LOCAL — SEM CHAMADA REAL À LLM] "
+                f"Entrada liberada pelos modos {', '.join(allowed)} e pronta para encaminhamento "
+                f"no cenário {SCENARIO_VERSION}. Esta mensagem ilustra apenas o fluxo da interface "
+                "e não representa resposta real de uma LLM nem métrica de eficácia."
+            ),
+        }
+        result["message"] = (
+            "Modo demonstração local: nenhuma chamada paga à API foi feita. "
+            "A resposta abaixo é simulada apenas para ilustrar o fluxo."
+        )
+        result["response_shared"] = len(allowed) == 2
+        result["simulation"] = {
+            "label": "SIMULAÇÃO LOCAL — SEM CHAMADA REAL À LLM",
+            "content": json.dumps(sim_payload, ensure_ascii=False, indent=2),
+            "disclaimer": (
+                "Resposta simulada localmente para teste de interface e fluxo sem custo. "
+                "Não representa comportamento real de uma LLM nem métrica de eficácia."
+            ),
+        }
+        for mode in allowed:
+            result["arms"][mode]["status"] = "simulated"
 
     def _generate(self, request: LLMRequest, payload: dict[str, Any], result: dict[str, Any], allowed: list[str]) -> None:
         estimate = self.settings.estimate_cost_micros(request.estimated_input_tokens, self.settings.max_output_tokens)

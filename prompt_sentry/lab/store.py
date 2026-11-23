@@ -53,8 +53,10 @@ class LabStore:
                 pass
         except FileExistsError:
             raise LabStoreError("Banco já existe; inicialização recusada.") from None
+        connection = None
         try:
-            with sqlite3.connect(self.path) as connection:
+            connection = sqlite3.connect(self.path)
+            with connection:
                 connection.executescript("""
                     PRAGMA journal_mode=WAL;
                     PRAGMA user_version=1;
@@ -75,6 +77,9 @@ class LabStore:
                 connection.execute("INSERT INTO policy VALUES (1, ?, 0)", (encode(asdict(limits)),))
         except sqlite3.Error:
             raise LabStoreError("Inicialização incompleta; banco preservado para diagnóstico.") from None
+        finally:
+            if connection is not None:
+                connection.close()
 
     @contextmanager
     def _connection(self, write: bool = False) -> Iterator[sqlite3.Connection]:

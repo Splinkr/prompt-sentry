@@ -1,0 +1,67 @@
+# Controle de versão, IDE e ambientes Python locais
+.git
+.gitignore
+.vscode
+.venv
+venv
+env
+.python-runtime
+
+# Caches e artefatos de build/teste
+__pycache__
+**/__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.pytest_tmp
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+*.egg-info
+build
+dist
+.ipynb_checkpoints
+
+# Segredos, credenciais e configurações locais
+.env
+.env.*
+deploy/.env*
+.streamlit/secrets.toml
+credentials*.json
+secrets*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dados, modelos, documentos, testes e deploy (montados via volume quando aplicável)
+data/
+models/
+notebooks/
+tests/
+docs/
+deploy/
+outputs/
+results/
+artifacts/
+
+# Pesos, bancos SQLite e temporários
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.joblib
+*.pkl
+*.pickle
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+Desktop.ini

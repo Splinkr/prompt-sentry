@@ -185,3 +185,22 @@ mantêm reserva, sem retries. CLI administra códigos, chave global, exportaçõ
 revisões. Somente hashes de códigos são persistidos. Documentação operacional e
 ASR futura: [llm_lab.md](llm_lab.md). O orçamento é estimado e depende também das
 condições de cobrança do provedor; não existe garantia financeira só pelo ledger.
+
+## Extensão da Fase 4A
+
+Para hospedagem futura em Oracle Cloud ARM64 (`linux/arm64`, CPU-only), a aplicação
+roda como processo único não root (`promptsentry`, UID/GID 1000) em imagem
+Debian Bookworm (`python:3.12.10-slim-bookworm`) com dependências fixadas em
+[requirements-prod-linux-arm64.txt](../requirements-prod-linux-arm64.txt) e
+variáveis de execução offline/thread única. O container da aplicação fica restrito
+à rede Docker `backend` com `internal: true` (sem saída direta à internet e sem
+publicação externa da porta 8501), atrás do reverse proxy HTTPS **Caddy** nas
+portas 80/443.
+
+Os modelos são montados em modo somente leitura (`/app/models:ro`) e o ledger
+SQLite WAL utiliza montagem de diretório completo (`/app/data/lab`), preservando
+`lab.sqlite3`, `-wal` e `-shm`, sem `tmpfs`. A verificação offline de integridade e
+o backup online consistente (`sqlite3.Connection.backup()`) são fornecidos pelas
+CLIs [verify_deployment.py](../scripts/verify_deployment.py) e
+[lab_backup.py](../scripts/lab_backup.py). Nenhum código de detecção ou contrato
+do ledger foi alterado; detalhes operacionais em [deployment_oracle.md](deployment_oracle.md).
