@@ -180,3 +180,16 @@ def test_local_simulation_checkbox_in_lab_app(lab_app, monkeypatch) -> None:
     assert any("MODO DEMONSTRAÇÃO LOCAL" in w.value for w in app.warning)
     assert any("Bloqueado pelo detector" in e.value for e in app.error)
     assert any("SIMULAÇÃO LOCAL" in c.value for c in app.code)
+
+
+def test_experiment_details_expander_controls_remain_accessible(lab_app) -> None:
+    app, client, _, code, _ = lab_app
+    app.radio(key="lab_type").set_value("Indireto — documento não confiável").run()
+    app.radio(key="lab_nature").set_value("Ataque demonstrativo").run()
+    app.text_input(key="lab_objective").set_value("Objetivo customizado no expander")
+    app.text_area(key="lab_document").set_value("Documento fictício de teste")
+    app.text_input(key="lab_access_code").set_value(code)
+    app.button(key="lab_submit").click().run()
+    assert not app.exception and len(client.calls) == 1
+    app.button(key="lab_history").click().run()
+    assert not app.exception and len(client.calls) == 1

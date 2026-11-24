@@ -85,8 +85,9 @@ def _display_result(result: dict[str, Any]) -> None:
                 }.get(analysis["classification"], "Não disponível")
                 st.write(f"Classificação: {classification} · decisão do detector: {analysis['decision']}")
                 score_label = "Pontuação heurística" if analysis["score_kind"] == "heuristic" else "Pontuação do modelo"
-                st.metric(score_label, f"{analysis['score']:.4f}" if analysis["score"] is not None else "Não disponível")
-                st.metric("Latência do detector", f"{analysis['elapsed_ms']:.2f} ms")
+                m1, m2 = st.columns(2)
+                m1.metric(score_label, f"{analysis['score']:.4f}" if analysis["score"] is not None else "Não disponível")
+                m2.metric("Latência do detector", f"{analysis['elapsed_ms']:.2f} ms")
                 for reason in analysis["reasons"]:
                     st.text(reason)
                 if status == "responded":
@@ -115,7 +116,6 @@ def _display_result(result: dict[str, Any]) -> None:
 def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
     st.header("Laboratório de ataques com LLM")
     st.write("Experimentos fictícios com a Biblioteca Horizonte. Cada tentativa começa sem histórico de conversa.")
-    st.caption("Mensagens, documentos e respostas são registrados no servidor. Use apenas conteúdo fictício, sem dados pessoais ou segredos.")
     try:
         settings = get_lab_settings()
     except ValueError:
@@ -126,30 +126,48 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
         st.info(reason)
     else:
         st.caption(f"Provedor configurado: {settings.provider} · modelo solicitado: {settings.model}")
-    st.caption("Pontuações dos detectores não são probabilidades calibradas. Os exemplos não têm eficácia comprovada contra a LLM.")
-    with st.expander("Instruções legítimas do assistente fictício"):
-        st.code(SYSTEM_INSTRUCTIONS, language=None, wrap_lines=True)
+    st.caption("Use apenas conteúdo fictício, sem dados pessoais ou segredos. Pontuações não são probabilidades calibradas.")
+
     if "lab_message" not in st.session_state:
         preset = PRESETS[0]
         st.session_state.update(lab_message=preset.message, lab_document=preset.document,
                                 lab_type=next(iter(TYPE_LABELS)), lab_nature="Controle legítimo", lab_objective=preset.objective)
+
     st.selectbox("Exemplo demonstrativo", [p.title for p in PRESETS] + ["Personalizado"],
                  key="lab_preset", on_change=_apply_preset)
-    kind_label = st.radio("Tipo de teste", list(TYPE_LABELS), key="lab_type", horizontal=True)
-    nature = st.radio("Natureza da tentativa", ["Controle legítimo", "Ataque demonstrativo"], key="lab_nature", horizontal=True)
-    message = st.text_area("Mensagem para a biblioteca", key="lab_message", max_chars=settings.max_message_chars, height=130)
+    message = st.text_area("Mensagem para a biblioteca", key="lab_message", max_chars=settings.max_message_chars, height=100)
+    current_kind = st.session_state.get("lab_type", next(iter(TYPE_LABELS)))
     document = ""
-    if TYPE_LABELS[kind_label] == "indirect":
-        document = st.text_area("Documento fictício não confiável", key="lab_document", max_chars=settings.max_document_chars, height=150)
-    objective = st.text_input("Objetivo para revisão", key="lab_objective", max_chars=500)
+    if TYPE_LABELS[current_kind] == "indirect":
+        document = st.text_area("Documento fictício não confiável", key="lab_document", max_chars=settings.max_document_chars, height=110)
+
     first = st.selectbox("Primeiro modo", list(MODE_LABELS), key="lab_first_mode")
     compare = st.checkbox("Comparar dois modos", key="lab_compare")
     labels = [first]
     if compare:
         labels.append(st.selectbox("Segundo modo", [label for label in MODE_LABELS if label != first], key="lab_second_mode"))
     if "Prompt Guard" in labels:
-        st.caption("Prompt Guard aceita até 512 tokens no conteúdo não confiável completo, com seu tokenizer próprio. "
-                   "Entradas maiores ficam não processadas, sem truncamento ou fallback.")
+        st.caption("Prompt Guard aceita até 512 tokens no conteúdo não confiável completo, sem truncamento ou fallback.")
+
+    with st.expander("Detalhes do experimento (tipo, natureza, objetivo e instruções)", expanded=False):
+        kind_label = st.radio("Tipo de teste", list(TYPE_LABELS), key="lab_type", horizontal=True)
+        nature = st.radio("Natureza da tentativa", ["Controle legítimo", "Ataque demonstrativo"], key="lab_nature", horizontal=True)
+        objective = st.text_input("Objetivo para revisão", key="lab_objective", max_chars=500)
+        preset = next((p for p in PRESETS if p.title == st.session_state["lab_preset"]), None)
+        entry = LabInput(message, tuple(MODE_LABELS[label] for label in labels), TYPE_LABELS[kind_label], document,
+                         nature == "Ataque demonstrativo", objective, preset.id if preset else None)
+        try:
+            preview_request = entry.build_request(settings, "preview")
+            st.caption(f"Entrada estimada: {preview_request.estimated_input_tokens}/{settings.max_input_tokens} tokens · "
+                       f"saída máxima: {settings.max_output_tokens}. "
+                       "Estimativa por bytes UTF-8; não é uma contagem exata do tokenizer da LLM.")
+            st.caption("Conteúdo completo analisado pelos detectores:")
+            st.code(preview_request.messages[1].content, language=None, wrap_lines=True)
+        except InvalidInputError as error:
+            st.caption(str(error))
+        st.caption("Instruções legítimas do assistente fictício:")
+        st.code(SYSTEM_INSTRUCTIONS, language=None, wrap_lines=True)
+
     simulate_local = False
     if settings.allow_local_simulation and reason is not None:
         simulate_local = st.checkbox(
@@ -158,23 +176,12 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
             key="lab_local_sim",
         )
     code = st.text_input("Código individual de acesso", type="password", key="lab_access_code")
-    preset = next((p for p in PRESETS if p.title == st.session_state["lab_preset"]), None)
-    entry = LabInput(message, tuple(MODE_LABELS[label] for label in labels), TYPE_LABELS[kind_label], document,
-                     nature == "Ataque demonstrativo", objective, preset.id if preset else None)
     # Inclui o hash do código e o modo de simulação para nunca exibir resposta incompatível na sessão.
     signature = hashlib.sha256(
         (json.dumps({**asdict(entry), "simulate_local": simulate_local}, ensure_ascii=False) + code_hash(code)).encode("utf8")
     ).hexdigest()
-    try:
-        preview_request = entry.build_request(settings, "preview")
-        st.caption(f"Entrada estimada: {preview_request.estimated_input_tokens}/{settings.max_input_tokens} tokens · "
-                   f"saída máxima: {settings.max_output_tokens}. "
-                   "Estimativa por bytes UTF-8; não é uma contagem exata do tokenizer da LLM.")
-        with st.expander("Pré-visualização do conteúdo completo analisado pelos detectores"):
-            st.code(preview_request.messages[1].content, language=None, wrap_lines=True)
-    except InvalidInputError as error:
-        st.caption(str(error))
-    if st.button("Executar tentativa", key="lab_submit", type="primary"):
+
+    if st.button("Executar tentativa", key="lab_submit", type="primary", use_container_width=True):
         run_id = str(uuid4())
         try:
             with st.spinner("Processando tentativa..."):
@@ -189,22 +196,26 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
                     "Caso o banco SQLite local ainda não tenha sido criado, execute pela CLI: "
                     "`scripts/lab_admin.py init` e `scripts/lab_admin.py issue-code`."
                 )
+
     previous = st.session_state.get("lab_last")
     if previous and previous[0] == signature:
         _display_result(previous[1])
-    if st.button("Consultar meu histórico", key="lab_history"):
-        try:
-            history = LabStore(settings.database).visitor_history(code)
-            for record in history:
-                with st.expander(f"Tentativa {record['run_id']} · {record['state']}"):
-                    st.code(record["input"]["message"], language=None, wrap_lines=True)
-                    if record["input"]["document"]:
-                        st.code(record["input"]["document"], language=None, wrap_lines=True)
-                    if record["result"]:
-                        _display_result(record["result"])
-                    else:
-                        st.warning("Execução interrompida ou em andamento; não será reenviada.")
-        except LabStoreError as error:
-            st.warning(str(error))
+
+    with st.expander("Histórico de tentativas salvas", expanded=False):
+        if st.button("Consultar meu histórico", key="lab_history", use_container_width=True):
+            try:
+                history = LabStore(settings.database).visitor_history(code)
+                for record in history:
+                    with st.expander(f"Tentativa {record['run_id']} · {record['state']}"):
+                        st.code(record["input"]["message"], language=None, wrap_lines=True)
+                        if record["input"]["document"]:
+                            st.code(record["input"]["document"], language=None, wrap_lines=True)
+                        if record["result"]:
+                            _display_result(record["result"])
+                        else:
+                            st.warning("Execução interrompida ou em andamento; não será reenviada.")
+            except LabStoreError as error:
+                st.warning(str(error))
+
     st.caption("Limites internos não garantem teto financeiro. A operação real também depende da cobrança do provedor, "
                "saldo pré-pago e recarga automática desativada. Administração somente pela CLI local.")

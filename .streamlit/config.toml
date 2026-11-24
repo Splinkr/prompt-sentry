@@ -10,3 +10,5 @@ gatherUsageStats = false
 [theme]
 primaryColor = "#19746B"
 base = "light"
+secondaryBackgroundColor = "#F4F7F6"
+textColor = "#1A2421"
