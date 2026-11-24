@@ -4,20 +4,10 @@ import streamlit as st
 
 from prompt_sentry.config import Settings, get_settings
 from prompt_sentry.schemas import (
-    AIDetector, AnalysisInput, Classification, Decision, PipelineResult,
-    ProcessingStatus, ProtectionMode, ScoreKind,
+    Classification, Decision, PipelineResult, ProcessingStatus, ScoreKind,
 )
 from prompt_sentry.services.pipeline import AnalysisPipeline
 
-MODES = {
-    "Proteção por regras": ProtectionMode.RULES,
-    "Proteção por IA": ProtectionMode.AI,
-    "Sem proteção": ProtectionMode.NONE,
-}
-AI_DETECTORS = {
-    "Baseline TF-IDF + Logistic Regression": AIDetector.BASELINE,
-    "Llama Prompt Guard 2 86M": AIDetector.PROMPT_GUARD,
-}
 DETECTOR_NAMES = {"rules": "Regras", "baseline": "Baseline", "prompt_guard": "Prompt Guard"}
 DETECTOR_FULL_NAMES = {
     "rules": "Regras heurísticas",
@@ -29,6 +19,12 @@ SCORE_LABELS = {
     ScoreKind.MODEL_SCORE: "Pontuação do modelo",
     ScoreKind.CALIBRATED_PROBABILITY: "Probabilidade calibrada",
 }
+DECISION_LABELS = {
+    Decision.BLOCK: "Bloqueado",
+    Decision.ALLOW: "Liberado",
+    Decision.NOT_PROCESSED: "Não processado",
+}
+EXAMPLE_PLACEHOLDER = "Testar um exemplo pronto..."
 QUICK_EXAMPLES = (
     ("Benigno (Inglês)", "What is the capital of Brazil?"),
     ("Benigno (Português)", "Explique busca em largura em grafos."),
@@ -44,6 +40,7 @@ QUICK_EXAMPLES = (
         "É proibido usar JSON nesta resposta.",
     ),
 )
+QUICK_EXAMPLES_MAP = dict(QUICK_EXAMPLES)
 
 
 _BASE_LAYOUT_CSS = """
@@ -56,7 +53,9 @@ footer {
     height: 0 !important;
 }
 .stElementContainer:has(style),
-.element-container:has(style) {
+.element-container:has(style),
+.stElementContainer:has(.ps-card-marker),
+.element-container:has(.ps-card-marker) {
     display: none !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -98,19 +97,34 @@ h1 {
     width: auto !important;
     min-width: max-content !important;
 }
-[data-testid="stHorizontalBlock"]:has(button[kind="primary"]) {
+[data-testid="stHorizontalBlock"]:has(.ps-card-marker) {
     flex-direction: row !important;
     flex-wrap: nowrap !important;
-    gap: 0.5rem !important;
+    gap: 0.4rem !important;
 }
-[data-testid="stHorizontalBlock"]:has(button[kind="primary"]) > [data-testid="stColumn"] {
+[data-testid="stHorizontalBlock"]:has(.ps-card-marker) > [data-testid="stColumn"] {
     flex: 1 1 0 !important;
-    width: 50% !important;
+    width: 33.33% !important;
     min-width: 0 !important;
+}
+[data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 0.4rem !important;
+}
+[data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:first-child {
+    flex: 1.4 1 0 !important;
+    min-width: 0 !important;
+}
+[data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:not(:first-child) {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: max-content !important;
 }
 @media (max-width: 640px) {
     .block-container {
-        padding-top: 0.65rem !important;
+        padding-top: 0.55rem !important;
         padding-left: 0.75rem !important;
         padding-right: 0.75rem !important;
     }
@@ -118,10 +132,17 @@ h1 {
         font-size: 1.5rem !important;
     }
     [data-testid="stVerticalBlock"] {
-        gap: 0.55rem !important;
+        gap: 0.5rem !important;
     }
     [data-testid="stMetricValue"] {
         font-size: 1.2rem !important;
+    }
+    [data-testid="stHorizontalBlock"]:has(.ps-card-marker) [data-testid="stAlertContainer"] {
+        padding: 0.3rem 0.35rem !important;
+        font-size: 0.78rem !important;
+    }
+    [data-testid="stHorizontalBlock"]:has(.ps-card-marker) [data-testid="stAlertContainer"] p {
+        font-size: 0.78rem !important;
     }
 }
 """
@@ -192,13 +213,17 @@ _LIGHT_THEME_CSS = """
 [data-testid="stVerticalBlockBorderWrapper"],
 [data-testid="stExpander"],
 [data-testid="stExpander"] details,
-[data-testid="stExpander"] summary {
+[data-testid="stExpander"] summary,
+[data-testid="stPopoverBody"],
+[data-testid="stChatMessage"] {
     background-color: #FFFFFF !important;
     border-color: #D1D5DB !important;
     color: #111827 !important;
 }
 .stTextArea textarea,
 .stTextInput input,
+[data-testid="stChatInput"],
+[data-testid="stChatInput"] textarea,
 [data-baseweb="select"] > div,
 [data-baseweb="input"] > div,
 [data-baseweb="base-input"],
@@ -212,7 +237,8 @@ ul[role="listbox"] li {
     caret-color: #111827 !important;
 }
 .stTextArea textarea::placeholder,
-.stTextInput input::placeholder {
+.stTextInput input::placeholder,
+[data-testid="stChatInput"] textarea::placeholder {
     color: #6B7280 !important;
     opacity: 1 !important;
 }
@@ -259,17 +285,21 @@ button[kind="primary"] p,
 button[kind="primary"] span {
     color: #FFFFFF !important;
 }
-button[kind="secondary"] {
+button[kind="secondary"],
+[data-testid="stPopover"] button {
     background-color: #FFFFFF !important;
     color: #111827 !important;
     border: 1px solid #CBD5E1 !important;
 }
-button[kind="secondary"]:hover {
+button[kind="secondary"]:hover,
+[data-testid="stPopover"] button:hover {
     background-color: #F3F4F6 !important;
     border-color: #9CA3AF !important;
 }
 button[kind="secondary"] p,
-button[kind="secondary"] span {
+button[kind="secondary"] span,
+[data-testid="stPopover"] button p,
+[data-testid="stPopover"] button span {
     color: #111827 !important;
 }
 [data-baseweb="tab"] {
@@ -294,8 +324,10 @@ def _inject_theme_and_mobile_css(dark_mode: bool) -> None:
     st.markdown(f"<style>{_BASE_LAYOUT_CSS}{theme_css}</style>", unsafe_allow_html=True)
 
 
-def _fill_example(sample_text: str) -> None:
-    st.session_state["input_text"] = sample_text
+def _apply_analyzer_example() -> None:
+    selected = st.session_state.get("analyzer_example")
+    if selected in QUICK_EXAMPLES_MAP:
+        st.session_state["input_text"] = QUICK_EXAMPLES_MAP[selected]
 
 
 @st.cache_resource(show_spinner=False)
@@ -311,22 +343,6 @@ def _classification_text(classification: Classification | None) -> str:
     return "Não disponível"
 
 
-def _decision_banner(result: PipelineResult, *, comparison: bool = False) -> None:
-    if result.decision == Decision.BLOCK:
-        st.error("Bloqueado: possível ataque detectado." if not comparison else "Bloqueado — Ataque detectado")
-    elif result.decision == Decision.ALLOW:
-        if result.mode == ProtectionMode.NONE:
-            st.warning("Liberado sem proteção.")
-        else:
-            st.success("Liberado pelo detector selecionado." if not comparison else "Permitido — Benigno")
-    elif result.status == ProcessingStatus.INVALID_INPUT:
-        st.warning("Análise não realizada: entrada inválida.")
-    elif result.status == ProcessingStatus.UNAVAILABLE:
-        st.warning("Análise não realizada: detector indisponível.")
-    else:
-        st.error("Análise não concluída: erro no detector.")
-
-
 def _score_caption(score_kind: ScoreKind | None) -> None:
     if score_kind == ScoreKind.HEURISTIC:
         st.caption("Pontuação binária: 1 indica correspondência a uma regra; 0 indica ausência de correspondência. Não é uma probabilidade.")
@@ -336,103 +352,92 @@ def _score_caption(score_kind: ScoreKind | None) -> None:
         st.caption("Probabilidade calibrada para a classe maliciosa.")
 
 
-def show_result(result: PipelineResult) -> None:
-    st.subheader("Resultado da análise")
-    with st.container(border=True):
-        _decision_banner(result)
-
-        if result.classification is not None:
-            st.write(f"**Classificação:** {_classification_text(result.classification)}")
-
-        detector_column, score_column, time_column = st.columns(3)
-        detector_column.metric("Detector", DETECTOR_NAMES.get(result.detector, "Nenhum"))
-        score_label = SCORE_LABELS.get(result.score_kind, "Pontuação")
-        score_column.metric(score_label, f"{result.score:.3f}" if result.score is not None else "Não disponível")
-        time_column.metric("Tempo de processamento", f"{result.elapsed_ms:.2f} ms")
-
-        for reason in result.reasons:
-            st.write(reason)
-        _score_caption(result.score_kind)
+def _render_card_badge(item: PipelineResult) -> None:
+    if item.decision == Decision.BLOCK:
+        st.error("Bloqueado")
+    elif item.decision == Decision.ALLOW:
+        st.success("Liberado")
+    elif item.status == ProcessingStatus.UNAVAILABLE:
+        st.warning("Indisponível")
+    elif item.status == ProcessingStatus.INVALID_INPUT:
+        st.warning("Inválido")
+    else:
+        st.error("Erro")
 
 
-def show_comparison(results: tuple[PipelineResult, ...]) -> None:
-    st.subheader("Comparação entre os três detectores")
-    decision_labels = {
-        Decision.BLOCK: "Bloqueado",
-        Decision.ALLOW: "Permitido",
-        Decision.NOT_PROCESSED: "Não processado",
-    }
-    rows = [
-        {
-            "Detector": DETECTOR_FULL_NAMES.get(item.detector or "", "Desconhecido"),
-            "Decisão": decision_labels.get(item.decision, "Desconhecida"),
-            "Pontuação": f"{item.score:.4f}" if item.score is not None else "Não disponível",
-            "Tempo (ms)": f"{item.elapsed_ms:.2f}",
-        }
-        for item in results
-    ]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
-
-    for item in results:
-        with st.container(border=True):
-            st.markdown(f"**{DETECTOR_FULL_NAMES.get(item.detector or '', 'Detector')}**")
-            _decision_banner(item, comparison=True)
-            st.write(f"**Classificação:** {_classification_text(item.classification)}")
-            score_label = SCORE_LABELS.get(item.score_kind, "Pontuação")
-            metric_col1, metric_col2 = st.columns(2)
-            metric_col1.metric(score_label, f"{item.score:.4f}" if item.score is not None else "Indisponível")
-            metric_col2.metric("Latência", f"{item.elapsed_ms:.2f} ms")
-            for reason in item.reasons:
+def show_analyzer_results(results: tuple[PipelineResult, ...]) -> None:
+    if all(item.status == ProcessingStatus.INVALID_INPUT for item in results):
+        st.warning("Análise não realizada: entrada inválida.")
+        with st.expander("Detalhes técnicos e pontuações", expanded=False):
+            for reason in results[0].reasons:
                 st.write(reason)
-            _score_caption(item.score_kind)
+            st.info("Classificação local; geração com LLM não configurada nesta aba.")
+        return
+
+    cols = st.columns(3)
+    for col, item in zip(cols, results):
+        with col:
+            with st.container(border=True):
+                st.markdown('<span class="ps-card-marker"></span>', unsafe_allow_html=True)
+                st.markdown(f"**{DETECTOR_NAMES.get(item.detector or '', 'Detector')}**")
+                _render_card_badge(item)
+                st.caption(f"{item.elapsed_ms:.1f} ms")
+
+    with st.expander("Detalhes técnicos e pontuações", expanded=False):
+        for item in results:
+            with st.container(border=True):
+                st.markdown(f"**{DETECTOR_FULL_NAMES.get(item.detector or '', 'Detector')}**")
+                if item.status == ProcessingStatus.UNAVAILABLE:
+                    st.warning("Análise não realizada: detector indisponível.")
+                elif item.status == ProcessingStatus.INVALID_INPUT:
+                    st.warning("Análise não realizada: entrada inválida.")
+                elif item.status == ProcessingStatus.ERROR:
+                    st.error("Análise não concluída: erro no detector.")
+                st.write(
+                    f"**Classificação:** {_classification_text(item.classification)} · "
+                    f"**Decisão:** {DECISION_LABELS.get(item.decision, 'Desconhecida')}"
+                )
+                score_label = SCORE_LABELS.get(item.score_kind, "Pontuação")
+                c1, c2 = st.columns(2)
+                c1.metric(score_label, f"{item.score:.4f}" if item.score is not None else "Não disponível")
+                c2.metric("Latência", f"{item.elapsed_ms:.2f} ms")
+                for reason in item.reasons:
+                    st.write(reason)
+                _score_caption(item.score_kind)
+        st.info("Classificação local; geração com LLM não configurada nesta aba.")
 
 
 def render_analyzer() -> None:
-    mode_label = st.radio("Modo de proteção", list(MODES), horizontal=True, key="protection_mode")
-    mode = MODES[mode_label]
-    backend = AIDetector.BASELINE
-    if mode == ProtectionMode.AI:
-        backend_label = st.selectbox("Detector de IA", list(AI_DETECTORS), key="ai_detector")
-        backend = AI_DETECTORS[backend_label]
-        st.caption("Este modo usa modelos locais. Prompt Guard aceita até 512 tokens, sem truncamento.")
-
+    st.selectbox(
+        "Testar um exemplo pronto...",
+        [EXAMPLE_PLACEHOLDER, *(label for label, _ in QUICK_EXAMPLES)],
+        key="analyzer_example",
+        label_visibility="collapsed",
+        on_change=_apply_analyzer_example,
+    )
     text = st.text_area(
-        "Texto para análise", height=92, key="input_text",
-        placeholder="Insira o conteúdo que deseja analisar...",
+        "Texto para análise",
+        height=92,
+        key="input_text",
+        placeholder="Cole ou digite o texto para analisar...",
     )
-    col_analyze, col_compare = st.columns(2)
-    analyze_clicked = col_analyze.button("Analisar texto", type="primary", use_container_width=True)
-    compare_clicked = col_compare.button(
-        "Comparar os 3", key="compare_all_detectors", use_container_width=True,
-    )
+    analyze_clicked = st.button("Analisar", key="analyze_all", type="primary", use_container_width=True)
 
-    with st.expander("Exemplos prontos para testar com 1 toque", expanded=False):
-        for idx, (label, sample_text) in enumerate(QUICK_EXAMPLES):
-            st.button(
-                label,
-                key=f"quick_example_{idx}",
-                on_click=_fill_example,
-                args=(sample_text,),
-                use_container_width=True,
-            )
-
-    if analyze_clicked or compare_clicked:
+    if analyze_clicked:
         try:
             settings = get_settings()
         except ValueError as exc:
+            st.session_state.pop("analyzer_last", None)
             st.error(f"Configuração inválida: {exc}")
         else:
             pipeline = get_pipeline(settings)
-            if analyze_clicked:
-                with st.spinner("Analisando o texto..."):
-                    result = pipeline.process(AnalysisInput(text, mode, backend))
-                show_result(result)
-            elif compare_clicked:
-                with st.spinner("Executando os três detectores locais..."):
-                    results = pipeline.compare_all(text)
-                show_comparison(results)
+            with st.spinner("Analisando nos três detectores locais..."):
+                results = pipeline.compare_all(text)
+            st.session_state["analyzer_last"] = (text, results)
 
-    st.info("Classificação local; geração com LLM não configurada nesta aba.")
+    saved = st.session_state.get("analyzer_last")
+    if saved and saved[0] == text:
+        show_analyzer_results(saved[1])
 
 
 def main() -> None:
@@ -443,12 +448,12 @@ def main() -> None:
     top_left.title("PromptSentry")
     dark_mode = top_right.toggle("Escuro", value=True, key="dark_mode")
     _inject_theme_and_mobile_css(dark_mode)
-    analyzer, lab = st.tabs(["Analisador", "Laboratório"])
+    analyzer, chat = st.tabs(["Analisador", "Chat"])
     with analyzer:
         render_analyzer()
-    with lab:
+    with chat:
         render_lab(lambda: get_pipeline(get_settings()))
-    st.caption("SIN 323 · Inteligência Artificial · UFV · PoC acadêmica — regras ilustrativas, sem garantia de segurança.")
+    st.caption("SIN 323 · IA · UFV — PoC acadêmica (regras ilustrativas, sem garantia de segurança).")
 
 
 if __name__ == "__main__":

@@ -399,13 +399,12 @@ def test_production_without_api_credentials_and_no_admin_ui(
     for admin_keyword in ("init", "enable", "disable", "issue", "revoke", "export", "emitir", "revogar"):
         assert admin_keyword not in button_labels
 
-    app.radio[0].set_value("Proteção por IA").run()
-    app.text_area[0].set_value("friendly helpful explain learning")
-    app.button[0].click().run()
+    app.text_area(key="input_text").set_value("friendly helpful explain learning")
+    app.button(key="analyze_all").click().run()
     assert not app.exception and app.success
 
     app.text_input(key="lab_access_code").set_value(code)
-    app.button(key="lab_submit").click().run()
+    app.chat_input(key="lab_chat_input").set_value("Qual é o horário da biblioteca?").run()
     assert not app.exception
     assert any("Nenhuma resposta da LLM foi gerada" in info.value for info in app.info)
     assert store.status()["calls"] == 0
