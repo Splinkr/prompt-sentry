@@ -46,28 +46,199 @@ QUICK_EXAMPLES = (
 )
 
 
-def _inject_mobile_css() -> None:
-    """Ajustes visuais estáticos para legibilidade e toque em telas mobile (sem dados de usuário)."""
-    st.markdown(
-        """
-        <style>
-        .stButton > button {
-            min-height: 44px;
-        }
-        @media (max-width: 640px) {
-            .block-container {
-                padding-top: 1.1rem;
-                padding-left: 0.75rem;
-                padding-right: 0.75rem;
-            }
-            [data-testid="stMetricValue"] {
-                font-size: 1.25rem;
-            }
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+_BASE_LAYOUT_CSS = """
+header[data-testid="stHeader"],
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+#MainMenu,
+footer {
+    display: none !important;
+    height: 0 !important;
+}
+.block-container {
+    padding-top: 1.25rem !important;
+}
+.stButton > button {
+    min-height: 44px;
+}
+@media (max-width: 640px) {
+    .block-container {
+        padding-top: 0.85rem !important;
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+    }
+    [data-testid="stMetricValue"] {
+        font-size: 1.25rem;
+    }
+}
+"""
+
+_DARK_POLISH_CSS = """
+button[kind="primary"] {
+    background-color: #F5F7FA !important;
+    color: #0B0D10 !important;
+    border: 1px solid #F5F7FA !important;
+}
+button[kind="primary"]:hover {
+    background-color: #E5E7EB !important;
+    border-color: #E5E7EB !important;
+}
+button[kind="primary"] p,
+button[kind="primary"] span {
+    color: #0B0D10 !important;
+}
+button[kind="secondary"] {
+    background-color: #181D25 !important;
+    color: #F3F4F6 !important;
+    border: 1px solid #2E3642 !important;
+}
+button[kind="secondary"]:hover {
+    background-color: #222934 !important;
+    border-color: #3D4756 !important;
+}
+button[kind="secondary"] p,
+button[kind="secondary"] span {
+    color: #F3F4F6 !important;
+}
+.stTextArea textarea::placeholder,
+.stTextInput input::placeholder {
+    color: #9CA3AF !important;
+    opacity: 1 !important;
+}
+[data-baseweb="tab-highlight"] {
+    background-color: #F3F4F6 !important;
+}
+"""
+
+_LIGHT_THEME_CSS = """
+:root {
+    color-scheme: light;
+}
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+    background-color: #FFFFFF !important;
+    color: #111827 !important;
+}
+.stApp h1,
+.stApp h2,
+.stApp h3,
+.stApp p,
+.stApp li,
+.stApp label,
+.stApp label span,
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li,
+[data-testid="stMetricLabel"] p,
+[data-testid="stMetricValue"] {
+    color: #111827 !important;
+}
+[data-testid="stCaptionContainer"] p {
+    color: #4B5563 !important;
+}
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stExpander"],
+[data-testid="stExpander"] details,
+[data-testid="stExpander"] summary {
+    background-color: #FFFFFF !important;
+    border-color: #D1D5DB !important;
+    color: #111827 !important;
+}
+.stTextArea textarea,
+.stTextInput input,
+[data-baseweb="select"] > div,
+[data-baseweb="input"] > div,
+[data-baseweb="base-input"],
+[data-baseweb="popover"],
+[data-baseweb="menu"],
+ul[role="listbox"],
+ul[role="listbox"] li {
+    background-color: #F7F8FA !important;
+    color: #111827 !important;
+    border-color: #D1D5DB !important;
+    caret-color: #111827 !important;
+}
+.stTextArea textarea::placeholder,
+.stTextInput input::placeholder {
+    color: #6B7280 !important;
+    opacity: 1 !important;
+}
+pre,
+code,
+[data-testid="stCode"],
+[data-testid="stCode"] pre {
+    background-color: #F3F4F6 !important;
+    color: #111827 !important;
+    border-color: #D1D5DB !important;
+}
+[data-baseweb="radio"] > div:first-child,
+[data-baseweb="checkbox"] > span:first-child {
+    border-color: #6B7280 !important;
+    background-color: #FFFFFF !important;
+}
+[data-testid="stAlertContainer"],
+[role="alert"] {
+    background-color: #F3F4F6 !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #111827 !important;
+}
+[data-testid="stAlertContainer"] p,
+[data-testid="stAlertContainer"] span,
+[role="alert"] p,
+[role="alert"] span {
+    color: #111827 !important;
+}
+[data-testid="stAlertContainer"] svg,
+[role="alert"] svg {
+    color: #111827 !important;
+    fill: #111827 !important;
+}
+button[kind="primary"] {
+    background-color: #111827 !important;
+    color: #FFFFFF !important;
+    border: 1px solid #111827 !important;
+}
+button[kind="primary"]:hover {
+    background-color: #1F2937 !important;
+    border-color: #1F2937 !important;
+}
+button[kind="primary"] p,
+button[kind="primary"] span {
+    color: #FFFFFF !important;
+}
+button[kind="secondary"] {
+    background-color: #FFFFFF !important;
+    color: #111827 !important;
+    border: 1px solid #CBD5E1 !important;
+}
+button[kind="secondary"]:hover {
+    background-color: #F3F4F6 !important;
+    border-color: #9CA3AF !important;
+}
+button[kind="secondary"] p,
+button[kind="secondary"] span {
+    color: #111827 !important;
+}
+[data-baseweb="tab"] {
+    color: #4B5563 !important;
+}
+[data-baseweb="tab"][aria-selected="true"] {
+    color: #111827 !important;
+}
+[data-baseweb="tab-highlight"] {
+    background-color: #111827 !important;
+}
+[data-testid="stDivider"],
+hr {
+    border-color: #E5E7EB !important;
+}
+"""
+
+
+def _inject_theme_and_mobile_css(dark_mode: bool) -> None:
+    """Ajustes visuais estáticos (remoção do topo, tema escuro/claro e mobile; sem dados de usuário)."""
+    theme_css = _DARK_POLISH_CSS if dark_mode else _LIGHT_THEME_CSS
+    st.markdown(f"<style>{_BASE_LAYOUT_CSS}{theme_css}</style>", unsafe_allow_html=True)
 
 
 def _fill_example(sample_text: str) -> None:
@@ -218,8 +389,10 @@ def main() -> None:
     from prompt_sentry.lab.ui import render_lab
 
     st.set_page_config(page_title="PromptSentry", page_icon="🛡️", layout="centered")
-    _inject_mobile_css()
-    st.caption("SIN 323 · Inteligência Artificial · UFV")
+    top_left, top_right = st.columns([3, 1], vertical_alignment="center")
+    top_left.caption("SIN 323 · Inteligência Artificial · UFV")
+    dark_mode = top_right.toggle("Modo escuro", value=True, key="dark_mode")
+    _inject_theme_and_mobile_css(dark_mode)
     st.title("PromptSentry")
     st.write("Analise possíveis ataques de prompt injection e compare modos de proteção para aplicações com LLMs.")
     analyzer, lab = st.tabs(["Analisador", "Laboratório"])
