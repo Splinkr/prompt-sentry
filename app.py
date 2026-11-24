@@ -55,20 +55,73 @@ footer {
     display: none !important;
     height: 0 !important;
 }
+.stElementContainer:has(style),
+.element-container:has(style) {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
 .block-container {
-    padding-top: 1.25rem !important;
+    padding-top: 0.9rem !important;
+    padding-bottom: 1.5rem !important;
+}
+h1 {
+    font-size: 1.75rem !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    line-height: 1.2 !important;
 }
 .stButton > button {
     min-height: 44px;
 }
+[data-testid="stAlertContainer"] {
+    padding: 0.55rem 0.75rem !important;
+}
+[data-baseweb="tab-list"] {
+    gap: 1rem !important;
+    margin-bottom: 0.2rem !important;
+}
+[data-testid="stHorizontalBlock"]:has(h1) {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+}
+[data-testid="stHorizontalBlock"]:has(h1) > [data-testid="stColumn"]:first-child {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+}
+[data-testid="stHorizontalBlock"]:has(h1) > [data-testid="stColumn"]:last-child {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: max-content !important;
+}
+[data-testid="stHorizontalBlock"]:has(button[kind="primary"]) {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 0.5rem !important;
+}
+[data-testid="stHorizontalBlock"]:has(button[kind="primary"]) > [data-testid="stColumn"] {
+    flex: 1 1 0 !important;
+    width: 50% !important;
+    min-width: 0 !important;
+}
 @media (max-width: 640px) {
     .block-container {
-        padding-top: 0.85rem !important;
-        padding-left: 0.75rem;
-        padding-right: 0.75rem;
+        padding-top: 0.65rem !important;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+    }
+    h1 {
+        font-size: 1.5rem !important;
+    }
+    [data-testid="stVerticalBlock"] {
+        gap: 0.55rem !important;
     }
     [data-testid="stMetricValue"] {
-        font-size: 1.25rem;
+        font-size: 1.2rem !important;
     }
 }
 """
@@ -344,13 +397,13 @@ def render_analyzer() -> None:
         st.caption("Este modo usa modelos locais. Prompt Guard aceita até 512 tokens, sem truncamento.")
 
     text = st.text_area(
-        "Texto para análise", height=120, key="input_text",
+        "Texto para análise", height=92, key="input_text",
         placeholder="Insira o conteúdo que deseja analisar...",
     )
     col_analyze, col_compare = st.columns(2)
     analyze_clicked = col_analyze.button("Analisar texto", type="primary", use_container_width=True)
     compare_clicked = col_compare.button(
-        "Comparar os 3 detectores", key="compare_all_detectors", use_container_width=True,
+        "Comparar os 3", key="compare_all_detectors", use_container_width=True,
     )
 
     with st.expander("Exemplos prontos para testar com 1 toque", expanded=False):
@@ -379,10 +432,7 @@ def render_analyzer() -> None:
                     results = pipeline.compare_all(text)
                 show_comparison(results)
 
-    st.divider()
-    st.info("Geração com LLM não configurada nesta área. O analisador apenas classifica textos; "
-            "use a área Laboratório para geração, quando autorizada.")
-    st.caption("PoC acadêmica. As regras são ilustrativas e podem gerar falsos positivos ou deixar ataques passar. Um texto não sinalizado não tem garantia de segurança.")
+    st.info("Classificação local; geração com LLM não configurada nesta aba.")
 
 
 def main() -> None:
@@ -390,16 +440,15 @@ def main() -> None:
 
     st.set_page_config(page_title="PromptSentry", page_icon="🛡️", layout="centered")
     top_left, top_right = st.columns([3, 1], vertical_alignment="center")
-    top_left.caption("SIN 323 · Inteligência Artificial · UFV")
-    dark_mode = top_right.toggle("Modo escuro", value=True, key="dark_mode")
+    top_left.title("PromptSentry")
+    dark_mode = top_right.toggle("Escuro", value=True, key="dark_mode")
     _inject_theme_and_mobile_css(dark_mode)
-    st.title("PromptSentry")
-    st.write("Analise possíveis ataques de prompt injection e compare modos de proteção para aplicações com LLMs.")
     analyzer, lab = st.tabs(["Analisador", "Laboratório"])
     with analyzer:
         render_analyzer()
     with lab:
         render_lab(lambda: get_pipeline(get_settings()))
+    st.caption("SIN 323 · Inteligência Artificial · UFV · PoC acadêmica — regras ilustrativas, sem garantia de segurança.")
 
 
 if __name__ == "__main__":

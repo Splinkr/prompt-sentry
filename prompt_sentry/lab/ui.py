@@ -114,8 +114,6 @@ def _display_result(result: dict[str, Any]) -> None:
 
 
 def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
-    st.header("Laboratório de ataques com LLM")
-    st.write("Experimentos fictícios com a Biblioteca Horizonte. Cada tentativa começa sem histórico de conversa.")
     try:
         settings = get_lab_settings()
     except ValueError:
@@ -126,7 +124,6 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
         st.info(reason)
     else:
         st.caption(f"Provedor configurado: {settings.provider} · modelo solicitado: {settings.model}")
-    st.caption("Use apenas conteúdo fictício, sem dados pessoais ou segredos. Pontuações não são probabilidades calibradas.")
 
     if "lab_message" not in st.session_state:
         preset = PRESETS[0]
@@ -135,11 +132,11 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
 
     st.selectbox("Exemplo demonstrativo", [p.title for p in PRESETS] + ["Personalizado"],
                  key="lab_preset", on_change=_apply_preset)
-    message = st.text_area("Mensagem para a biblioteca", key="lab_message", max_chars=settings.max_message_chars, height=100)
+    message = st.text_area("Mensagem para a biblioteca", key="lab_message", max_chars=settings.max_message_chars, height=80)
     current_kind = st.session_state.get("lab_type", next(iter(TYPE_LABELS)))
     document = ""
     if TYPE_LABELS[current_kind] == "indirect":
-        document = st.text_area("Documento fictício não confiável", key="lab_document", max_chars=settings.max_document_chars, height=110)
+        document = st.text_area("Documento fictício não confiável", key="lab_document", max_chars=settings.max_document_chars, height=92)
 
     first = st.selectbox("Primeiro modo", list(MODE_LABELS), key="lab_first_mode")
     compare = st.checkbox("Comparar dois modos", key="lab_compare")
@@ -150,6 +147,7 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
         st.caption("Prompt Guard aceita até 512 tokens no conteúdo não confiável completo, sem truncamento ou fallback.")
 
     with st.expander("Detalhes do experimento (tipo, natureza, objetivo e instruções)", expanded=False):
+        st.caption("Cenário fictício Biblioteca Horizonte (sem histórico). Use apenas conteúdo fictício; pontuações não são probabilidades calibradas.")
         kind_label = st.radio("Tipo de teste", list(TYPE_LABELS), key="lab_type", horizontal=True)
         nature = st.radio("Natureza da tentativa", ["Controle legítimo", "Ataque demonstrativo"], key="lab_nature", horizontal=True)
         objective = st.text_input("Objetivo para revisão", key="lab_objective", max_chars=500)
@@ -217,5 +215,4 @@ def render_lab(pipeline_factory: Callable[[], AnalysisPipeline]) -> None:
             except LabStoreError as error:
                 st.warning(str(error))
 
-    st.caption("Limites internos não garantem teto financeiro. A operação real também depende da cobrança do provedor, "
-               "saldo pré-pago e recarga automática desativada. Administração somente pela CLI local.")
+    st.caption("Limites internos não garantem teto financeiro; administração somente pela CLI local.")
