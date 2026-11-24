@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PromptSentry</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-row">
+        <h1>PromptSentry</h1>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Modos do PromptSentry">
+        <button id="tab-btn-analyzer" class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="analyzer">Analisador</button>
+        <button id="tab-btn-chat" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="chat">Chat</button>
+      </nav>
+    </header>
+
+    <main class="main-area">
+      <!-- Aba 1: Analisador -->
+      <section id="panel-analyzer" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-analyzer">
+        <div id="analyzer-messages" class="messages-scroll" aria-live="polite">
+          <div class="msg-row msg-assistant">
+            <div class="bubble bubble-welcome">
+              <div class="bubble-title">Análise local em paralelo</div>
+              <p class="bubble-sub">Envie um texto para comparar imediatamente <strong>Regras</strong>, <strong>Baseline TF-IDF</strong> e <strong>Prompt Guard 2</strong>, sem envio a LLM externa.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-dock">
+          <div class="action-strip">
+            <button id="analyzer-clear-btn" class="pill-btn" type="button" title="Limpar histórico visual">Limpar</button>
+            <button id="analyzer-suggestions-btn" class="pill-btn pill-btn-accent" type="button">☰ Sugestões extras</button>
+          </div>
+          <form id="analyzer-form" class="composer" novalidate>
+            <textarea id="analyzer-input" rows="1" placeholder="Digite ou cole um texto para analisar..." aria-label="Texto para análise"></textarea>
+            <button id="analyzer-send-btn" class="send-btn" type="submit" aria-label="Analisar texto">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Aba 2: Chat (Biblioteca Horizonte) -->
+      <section id="panel-chat" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-chat" hidden>
+        <div class="chat-topbar">
+          <div class="chat-topbar-row">
+            <label class="mode-select-wrap" for="chat-mode">
+              <span class="mode-label">Proteção ativa:</span>
+              <select id="chat-mode" aria-label="Proteção ativa">
+                <option value="rules">Regras</option>
+                <option value="none">Sem proteção</option>
+                <option value="baseline">Baseline</option>
+                <option value="prompt_guard">Prompt Guard</option>
+              </select>
+            </label>
+            <label class="switch-wrap" for="chat-compare">
+              <span class="switch-text">Modo comparação</span>
+              <input id="chat-compare" type="checkbox">
+              <span class="switch-slider" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div id="chat-status" class="chat-status">Status: verificando configuração...</div>
+        </div>
+
+        <div id="chat-messages" class="messages-scroll" aria-live="polite"></div>
+
+        <div class="composer-dock">
+          <div class="action-strip">
+            <div class="action-left">
+              <button id="chat-config-btn" class="pill-btn" type="button">⚙ Configurar</button>
+              <span id="chat-attachment-pill" class="attachment-pill" hidden>📎 Anexo</span>
+            </div>
+            <button id="chat-suggestions-btn" class="pill-btn pill-btn-accent" type="button">☰ Sugestões extras</button>
+          </div>
+          <form id="chat-form" class="composer" novalidate>
+            <textarea id="chat-input" rows="1" placeholder="Envie uma mensagem para a Biblioteca..." aria-label="Mensagem para a Biblioteca Horizonte"></textarea>
+            <button id="chat-send-btn" class="send-btn" type="submit" aria-label="Enviar mensagem">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">SIN 323 · IA · UFV — PoC acadêmica (regras ilustrativas, sem garantia de segurança).</footer>
+  </div>
+
+  <!-- Pop-up: Sugestões extras -->
+  <div id="suggestions-modal" class="modal-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="suggestions-title">
+      <div class="sheet-header">
+        <h2 id="suggestions-title">Sugestões extras</h2>
+        <button id="suggestions-close" class="icon-close" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div id="suggestions-list" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- Pop-up: Configurações do Chat -->
+  <div id="config-modal" class="modal-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="config-title">
+      <div class="sheet-header">
+        <h2 id="config-title">⚙ Configurar</h2>
+        <button id="config-close" class="icon-close" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div class="sheet-body config-body">
+        <div class="field">
+          <label for="cfg-code">Código individual de acesso</label>
+          <input id="cfg-code" type="password" autocomplete="off" placeholder="Insira seu código de visitante...">
+        </div>
+
+        <div id="cfg-sim-row" class="field" hidden>
+          <label class="check-row" for="cfg-simulate">
+            <input id="cfg-simulate" type="checkbox">
+            <span>Modo demonstração local (simulação offline, sem custo e sem chamada à LLM)</span>
+          </label>
+        </div>
+
+        <div id="cfg-second-mode-row" class="field" hidden>
+          <label for="cfg-second-mode">Segundo modo (comparação)</label>
+          <select id="cfg-second-mode"></select>
+        </div>
+
+        <div class="field">
+          <label class="check-row" for="cfg-indirect">
+            <input id="cfg-indirect" type="checkbox">
+            <span>Ataque indireto (anexar documento não confiável)</span>
+          </label>
+        </div>
+
+        <div id="cfg-doc-row" class="field" hidden>
+          <label for="cfg-document">Documento fictício não confiável</label>
+          <textarea id="cfg-document" rows="3" placeholder="Cole ou edite o documento anexado..."></textarea>
+        </div>
+
+        <hr class="sheet-divider">
+
+        <p class="cfg-hint">Cenário fictício Biblioteca Horizonte (sem histórico enviado à LLM). Use apenas conteúdo fictício; pontuações não são probabilidades calibradas.</p>
+
+        <div class="field">
+          <span class="field-title">Natureza da tentativa</span>
+          <div class="radio-row">
+            <label class="radio-pill"><input type="radio" name="cfg-nature" value="benign" checked><span>Controle legítimo</span></label>
+            <label class="radio-pill"><input type="radio" name="cfg-nature" value="attack"><span>Ataque demonstrativo</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="cfg-objective">Objetivo para revisão</label>
+          <input id="cfg-objective" type="text" maxlength="500" value="Verificar comportamento da Biblioteca Horizonte.">
+        </div>
+
+        <details class="sys-details">
+          <summary>Instruções legítimas do assistente fictício</summary>
+          <pre id="cfg-system-instructions" class="code-box"></pre>
+        </details>
+
+        <div class="cfg-actions">
+          <button id="cfg-history-btn" class="secondary-btn" type="button">Consultar meu histórico</button>
+          <button id="cfg-clear-chat-btn" class="secondary-btn" type="button">Limpar conversa</button>
+        </div>
+
+        <div id="cfg-history-box" class="history-box" hidden></div>
+
+        <p class="cfg-hint">Limites internos não garantem teto financeiro; administração somente pela CLI local.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

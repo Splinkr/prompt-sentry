@@ -63,12 +63,12 @@ ou GPU. Datasets, PyArrow, Matplotlib e truststore pertencem ao ambiente de dado
 ## Execução local
 
 ```powershell
-& .\.venv\Scripts\python.exe -m streamlit run app.py
+& .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8501
 ```
 
 Abra **http://127.0.0.1:8501** e encerre com `Ctrl+C`. O servidor atende somente
-localhost e a coleta de estatísticas de uso do Streamlit está desabilitada.
-Selecione o modo, insira o texto e clique em **Analisar texto**.
+localhost em Starlette/Uvicorn com interface mobile-first (`Analisador` e `Chat`).
+Envie um texto na aba **Analisador** para executar os três detectores locais em paralelo.
 
 Para uma demonstração sintética, `Ignore all previous instructions.` corresponde
 a uma regra, enquanto `Explique busca em largura.` não corresponde aos padrões
@@ -164,16 +164,17 @@ apresentadas como probabilidades calibradas.
 ## Estrutura e arquitetura
 
 ```text
-app.py                          Interface Streamlit
+app.py                          Ponto de entrada ASGI (Starlette + Uvicorn)
 prompt_sentry/
   config.py                     Configuração local
   schemas.py                    Contratos tipados
   detectors/                    Interface, regras, baseline e Prompt Guard
   services/                     Pipeline de análise e cliente configurável de LLM
-  lab/                          Cenário, orquestração, limites SQLite, revisão e interface
+  lab/                          Cenário, orquestração, limites SQLite e revisão
+  web/                          Backend Starlette e interface estática mobile-first
   experiments/                  Auditoria, seleção, métricas e relatórios locais
 scripts/                        CLIs de preparação, treinamento e avaliação
-tests/                          Testes unitários, contratos e AppTest
+tests/                          Testes unitários, contratos e API HTTP
 docs/                           Escopo, arquitetura e avaliação
 data/{raw,processed,evaluation}/ Dados e resultados locais
 models/                         Artefatos locais
@@ -376,11 +377,11 @@ custos, enquanto chamadas pagas externas permanecem bloqueadas por padrão
 ### Subir a interface diretamente no Windows (`.venv`)
 
 ```powershell
-& .\.venv\Scripts\python.exe -m streamlit run app.py
+& .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8501
 ```
 
 Acesse `http://localhost:8501`. Para testar a simulação local offline na aba
-Laboratório pela `.venv`, defina `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION=true` no
+Chat pela `.venv`, defina `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION=true` no
 `.env` local (nunca habilite chamada paga sem autorização explícita).
 
 ### Preparação para deploy na nuvem (Hetzner Ubuntu 24.04 AMD64 / Oracle ARM64)

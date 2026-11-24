@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from dotenv import dotenv_values
 import pytest
-from streamlit.testing.v1 import AppTest
+from starlette.testclient import TestClient
 import yaml
 
 from prompt_sentry.config import PROJECT_ROOT, get_settings
@@ -24,6 +24,7 @@ from prompt_sentry.lab.service import LibraryLabService
 from prompt_sentry.lab.store import LabAccessError, LabLimitError, LabStore, LabStoreError
 from prompt_sentry.services.llm_client import LLMResponse
 from prompt_sentry.services.pipeline import AnalysisPipeline
+from prompt_sentry.web.server import create_app
 from scripts import lab_backup, verify_deployment
 
 APP = PROJECT_ROOT / "app.py"
@@ -117,6 +118,7 @@ def test_container_and_proxy_configuration_security() -> None:
     assert "--only-binary=:all:" in dockerfile and "pip check" in dockerfile
     assert "USER promptsentry" in dockerfile
     assert "HEALTHCHECK" in dockerfile and "/_stcore/health" in dockerfile
+    assert "uvicorn" in dockerfile and "STREAMLIT_" not in dockerfile
     assert "HF_HUB_OFFLINE=1" in dockerfile and "TRANSFORMERS_OFFLINE=1" in dockerfile
     assert "PROMPT_SENTRY_LAB_ENABLED=false" in dockerfile
     assert "PROMPT_SENTRY_LAB_PROFILE_APPROVED=false" in dockerfile
@@ -392,19 +394,21 @@ def test_production_without_api_credentials_and_no_admin_ui(
     assert res["arms"]["none"]["status"] == "disabled" and res["call"] is None
     assert store.status()["calls"] == 0
 
-    # AppTest com configuração de produção sem credenciais: analisador funciona e não há UI administrativa
-    app = AppTest.from_file(str(APP), default_timeout=30).run()
-    assert not app.exception
-    button_labels = " ".join(button.label.lower() for button in app.button)
+    # Interface web com configuração de produção sem credenciais: analisador funciona e não há UI administrativa
+    client = TestClient(create_app())
+    html_text = client.get("/").text
+    button_labels = " ".join(re.findall(r"<button[^>]*>(.*?)</button>", html_text, flags=re.DOTALL)).lower()
     for admin_keyword in ("init", "enable", "disable", "issue", "revoke", "export", "emitir", "revogar"):
         assert admin_keyword not in button_labels
 
-    app.text_area(key="input_text").set_value("friendly helpful explain learning")
-    app.button(key="analyze_all").click().run()
-    assert not app.exception and app.success
+    analyze_res = client.post("/api/analyze/baseline", json={"text": "friendly helpful explain learning"})
+    assert analyze_res.status_code == 200
+    assert analyze_res.json()["status"] == "ok" and analyze_res.json()["decision"] == "allow"
 
-    app.text_input(key="lab_access_code").set_value(code)
-    app.chat_input(key="lab_chat_input").set_value("Qual é o horário da biblioteca?").run()
-    assert not app.exception
-    assert any("Nenhuma resposta da LLM foi gerada" in info.value for info in app.info)
+    chat_res = client.post(
+        "/api/chat/send",
+        json={"message": "Qual é o horário da biblioteca?", "modes": ["rules"], "access_code": code},
+    )
+    assert chat_res.status_code == 200
+    assert chat_res.json()["arms"]["rules"]["status"] == "disabled"
     assert store.status()["calls"] == 0
