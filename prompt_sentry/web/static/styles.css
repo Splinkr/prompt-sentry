@@ -121,14 +121,23 @@ body {
 .chat-topbar-row {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.chat-topbar-subrow {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  margin-top: 7px;
+  flex-wrap: wrap;
 }
 
 .mode-select-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
   min-width: 0;
   font-size: 0.84rem;
 }
@@ -136,17 +145,21 @@ body {
 .mode-label {
   color: var(--muted);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .mode-select-wrap select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  padding: 4px 8px;
+  padding: 5px 8px;
   font-size: 0.84rem;
   font-weight: 600;
-  max-width: 190px;
 }
 
 .mode-pill {
@@ -252,12 +265,12 @@ body {
 }
 
 .chat-status {
-  margin-top: 5px;
+  margin-top: 6px;
   font-size: 0.76rem;
   color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  white-space: normal;
+  word-break: break-word;
 }
 
 /* Scrollable messages */
