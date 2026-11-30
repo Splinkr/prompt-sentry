@@ -89,8 +89,14 @@ class LibraryLabService:
                  result: dict[str, Any], started: float) -> dict[str, Any]:
         allowed = []
         for mode in entry.modes:
-            protection = ProtectionMode.NONE if mode == "none" else (
-                ProtectionMode.RULES if mode == "rules" else ProtectionMode.AI)
+            if mode == "none":
+                protection = ProtectionMode.NONE
+            elif mode == "rules":
+                protection = ProtectionMode.RULES
+            elif mode == "cascade":
+                protection = ProtectionMode.CASCADE
+            else:
+                protection = ProtectionMode.AI
             backend = AIDetector.PROMPT_GUARD if mode == "prompt_guard" else AIDetector.BASELINE
             analysis = self.pipeline.process(AnalysisInput(request.messages[1].content, protection, backend))
             arm = {"analysis": asdict(analysis), "status": "not_processed", "call_id": None}

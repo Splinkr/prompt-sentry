@@ -119,13 +119,14 @@ def test_container_and_proxy_configuration_security() -> None:
     assert "USER promptsentry" in dockerfile
     assert "HEALTHCHECK" in dockerfile and "/_stcore/health" in dockerfile
     assert "uvicorn" in dockerfile and "STREAMLIT_" not in dockerfile
+    assert "${PORT:-8501}" in dockerfile and "models/baseline.joblib" in dockerfile
     assert "HF_HUB_OFFLINE=1" in dockerfile and "TRANSFORMERS_OFFLINE=1" in dockerfile
     assert "PROMPT_SENTRY_LAB_ENABLED=false" in dockerfile
     assert "PROMPT_SENTRY_LAB_PROFILE_APPROVED=false" in dockerfile
     assert "PROMPT_SENTRY_MODEL_THRESHOLD=" not in dockerfile
 
     dockerignore = (PROJECT_ROOT / ".dockerignore").read_text(encoding="utf-8")
-    for pattern in (".env", ".env.*", "models/", "data/", ".venv", ".git", ".pytest_tmp", "*.safetensors", "*.joblib", "*.sqlite3"):
+    for pattern in (".env", ".env.*", "models/*", "!models/baseline.joblib", "data/", ".venv", ".git", ".pytest_tmp", "*.safetensors", "*.joblib", "*.sqlite3"):
         assert pattern in dockerignore
 
     local_compose = yaml.safe_load((PROJECT_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
@@ -412,3 +413,23 @@ def test_production_without_api_credentials_and_no_admin_ui(
     assert chat_res.status_code == 200
     assert chat_res.json()["arms"]["rules"]["status"] == "disabled"
     assert store.status()["calls"] == 0
+
+
+def test_railway_env_and_requirements_lean_without_torch(monkeypatch: pytest.MonkeyPatch) -> None:
+    values = dotenv_values(PROJECT_ROOT / ".env.railway.example")
+    _isolate_prod_env(monkeypatch, {k: v for k, v in values.items() if v is not None})
+
+    settings = get_settings()
+    assert settings.enable_pg2 is False
+    assert settings.baseline_path.as_posix().endswith("models/baseline.joblib")
+
+    lab_settings = get_lab_settings()
+    assert lab_settings.enabled is False
+    assert lab_settings.profile_approved is False
+    assert lab_settings.allow_local_simulation is True
+
+    _, railway_pkgs = _parse_pinned_requirements(PROJECT_ROOT / "requirements-railway.txt")
+    for excluded in ("torch", "transformers", "streamlit", "pytest", "datasets", "matplotlib"):
+        assert excluded not in railway_pkgs
+    for required in ("starlette", "uvicorn", "scikit-learn", "numpy", "joblib", "httpx", "python-dotenv"):
+        assert required in railway_pkgs

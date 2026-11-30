@@ -37,7 +37,8 @@ secrets*.json
 
 # Dados, modelos, documentos, testes e deploy (montados via volume quando aplicável)
 data/
-models/
+models/*
+!models/baseline.joblib
 notebooks/
 tests/
 docs/
@@ -53,6 +54,7 @@ artifacts/
 *.safetensors
 *.onnx
 *.joblib
+!models/baseline.joblib
 *.pkl
 *.pickle
 *.sqlite

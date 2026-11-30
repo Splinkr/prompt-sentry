@@ -1,0 +1,20 @@
+# Ambiente enxuto para Railway (1 GB RAM Trial, Linux AMD64 / Python 3.12.10 / CPU).
+# Inclui Starlette + Uvicorn + scikit-learn/joblib (Camada 1 Regras + Camada 2 Baseline).
+# Exclui PyTorch, Transformers, Streamlit, pytest, datasets e matplotlib.
+anyio==4.16.0
+certifi==2026.10.23
+click==8.5.1
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+joblib==1.6.0
+numpy==2.5.4
+python-dotenv==1.2.4
+scikit-learn==1.9.1
+scipy==1.18.1
+starlette==1.10.0
+threadpoolctl==3.8.0
+truststore==0.10.5
+typing_extensions==4.16.0
+uvicorn==0.54.0

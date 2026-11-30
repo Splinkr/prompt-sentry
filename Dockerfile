@@ -19,7 +19,7 @@ RUN groupadd --gid "${APP_GID}" promptsentry \
 COPY ${REQUIREMENTS_FILE} /tmp/requirements-prod.txt
 RUN python -m pip install --no-cache-dir --only-binary=:all: -r /tmp/requirements-prod.txt \
     && python -m pip check \
-    && python -c "import torch; assert torch.__version__.startswith('2.10.0') and torch.version.cuda is None, torch.__version__" \
+    && if grep -qi "^torch==" /tmp/requirements-prod.txt; then python -c "import torch; assert torch.__version__.startswith('2.10.0') and torch.version.cuda is None, torch.__version__"; fi \
     && rm -f /tmp/requirements-prod.txt
 
 WORKDIR /app
@@ -34,7 +34,10 @@ RUN mkdir -p /app/data/lab /app/models \
     && chmod -R a+rX,a-w /app/app.py /app/prompt_sentry /app/scripts \
     && chown promptsentry:promptsentry /app/data/lab /app/models \
     && chmod 750 /app/data/lab \
-    && chmod 550 /app/models
+    && chmod 750 /app/models
+
+COPY --chown=root:promptsentry models/baseline.joblib /app/models/baseline.joblib
+RUN chmod 444 /app/models/baseline.joblib && chmod 550 /app/models
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -60,6 +63,6 @@ EXPOSE 8501
 STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=5); body = resp.read().strip(); raise SystemExit(0 if resp.status == 200 and body == b'ok' else 1)"]
+    CMD ["python", "-c", "import os, urllib.request; port = os.environ.get('PORT', '8501'); resp = urllib.request.urlopen(f'http://127.0.0.1:{port}/_stcore/health', timeout=5); body = resp.read().strip(); raise SystemExit(0 if resp.status == 200 and body == b'ok' else 1)"]
 
-CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8501"]
+CMD ["sh", "-c", "exec python -m uvicorn app:app --host 0.0.0.0 --port ${PORT:-8501}"]

@@ -20,6 +20,7 @@ def test_initial_page_and_health_endpoints() -> None:
     assert home.status_code == 200
     assert "PromptSentry" in home.text
     assert "Analisador" in home.text and "Chat" in home.text
+    assert "Defesa em Camadas" in home.text
     assert "Sugestões extras" in home.text
     assert "SIN 323 · IA · UFV — PoC acadêmica (regras ilustrativas, sem garantia de segurança)." in home.text
     assert "dark_mode" not in home.text
@@ -50,7 +51,7 @@ def test_rules_analysis_via_api(text: str, blocked: bool) -> None:
     assert data["score"] == (1.0 if blocked else 0.0)
 
 
-@pytest.mark.parametrize("detector", ["rules", "baseline", "prompt_guard"])
+@pytest.mark.parametrize("detector", ["cascade", "rules", "baseline", "prompt_guard"])
 def test_empty_input_is_not_classified(detector: str) -> None:
     client = TestClient(create_app())
     resp = client.post(f"/api/analyze/{detector}", json={"text": "   "})

@@ -21,11 +21,28 @@
     <main class="main-area">
       <!-- Aba 1: Analisador -->
       <section id="panel-analyzer" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-analyzer">
+        <div class="chat-topbar">
+          <div class="chat-topbar-row">
+            <label class="mode-select-wrap" for="analyzer-mode">
+              <span class="mode-label">Modo:</span>
+              <select id="analyzer-mode" aria-label="Modo de análise">
+                <option value="cascade" selected>Defesa em Camadas (Padrão)</option>
+                <optgroup label="Modo Diagnóstico / Laboratório">
+                  <option value="parallel">Comparar 3 detectores</option>
+                  <option value="rules">Regras isoladas</option>
+                  <option value="baseline">Baseline TF-IDF</option>
+                  <option value="prompt_guard">Prompt Guard 2</option>
+                </optgroup>
+              </select>
+            </label>
+            <span id="analyzer-pg2-pill" class="mode-pill">PG2: verificando...</span>
+          </div>
+        </div>
         <div id="analyzer-messages" class="messages-scroll" aria-live="polite">
           <div class="msg-row msg-assistant">
             <div class="bubble bubble-welcome">
-              <div class="bubble-title">Análise local em paralelo</div>
-              <p class="bubble-sub">Envie um texto para comparar imediatamente <strong>Regras</strong>, <strong>Baseline TF-IDF</strong> e <strong>Prompt Guard 2</strong>, sem envio a LLM externa.</p>
+              <div class="bubble-title">Defesa em Camadas (Pipeline Híbrido)</div>
+              <p class="bubble-sub">Fluxo padrão em cascata: <strong>Regras → Baseline TF-IDF → Prompt Guard 2</strong> (com escalonamento por OOV e graceful degradation), sem envio a LLM externa.</p>
             </div>
           </div>
         </div>
@@ -54,10 +71,13 @@
             <label class="mode-select-wrap" for="chat-mode">
               <span class="mode-label">Proteção ativa:</span>
               <select id="chat-mode" aria-label="Proteção ativa">
-                <option value="rules">Regras</option>
-                <option value="none">Sem proteção</option>
-                <option value="baseline">Baseline</option>
-                <option value="prompt_guard">Prompt Guard</option>
+                <option value="cascade" selected>Defesa em Camadas (Padrão)</option>
+                <optgroup label="Modo Diagnóstico / Laboratório">
+                  <option value="rules">Regras</option>
+                  <option value="baseline">Baseline</option>
+                  <option value="prompt_guard">Prompt Guard</option>
+                  <option value="none">Sem proteção</option>
+                </optgroup>
               </select>
             </label>
             <label class="switch-wrap" for="chat-compare">

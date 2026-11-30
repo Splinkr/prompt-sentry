@@ -2,10 +2,11 @@
 
 (() => {
   const MODE_NAMES = {
+    cascade: "Defesa em Camadas",
     rules: "Regras",
-    none: "Sem proteção",
     baseline: "Baseline",
     prompt_guard: "Prompt Guard",
+    none: "Sem proteção",
   };
   const CLASSIFICATION_LABELS = {
     malicious: "Ataque (Suspeito)",
@@ -83,8 +84,10 @@
   });
 
   // =========================================================================
-  // Aba 1: Analisador (carregamento dinâmico paralelo dos 3 detectores locais)
+  // Aba 1: Analisador (Defesa em Camadas padrão + Modo Diagnóstico)
   // =========================================================================
+  const analyzerModeSelect = document.getElementById("analyzer-mode");
+  const analyzerPg2Pill = document.getElementById("analyzer-pg2-pill");
   const analyzerMessages = document.getElementById("analyzer-messages");
   const analyzerForm = document.getElementById("analyzer-form");
   const analyzerInput = document.getElementById("analyzer-input");
@@ -104,12 +107,12 @@
     children.slice(1).forEach((child) => child.remove());
   });
 
-  function renderAnalyzerHeader(headerEl, resultsMap) {
+  function renderAnalyzerHeader(headerEl, resultsMap, specs) {
     headerEl.className = "analysis-header";
-    const items = DETECTORS.map((d) => resultsMap[d.id]).filter(Boolean);
-    if (items.length < DETECTORS.length) {
+    const items = specs.map((d) => resultsMap[d.id]).filter(Boolean);
+    if (items.length < specs.length) {
       headerEl.classList.add("tone-neutral");
-      headerEl.textContent = `Analisando detectores locais (${items.length}/${DETECTORS.length})...`;
+      headerEl.textContent = `Analisando detectores locais (${items.length}/${specs.length})...`;
       return;
     }
     const configErr = items.find((item) => item._httpError);
@@ -123,18 +126,85 @@
       headerEl.textContent = "Entrada inválida — análise não realizada";
       return;
     }
+    if (specs.length === 1 && specs[0].id === "cascade") {
+      const res = items[0];
+      const decidedLabel = res.metadata?.decided_by_label;
+      if (res.decision === "block") {
+        headerEl.classList.add("tone-red");
+        headerEl.textContent = decidedLabel ? `Bloqueado · ${decidedLabel}` : "Bloqueado · Defesa em Camadas";
+      } else if (res.decision === "allow") {
+        headerEl.classList.add("tone-green");
+        headerEl.textContent = decidedLabel ? `Liberado · ${decidedLabel}` : "Liberado · Defesa em Camadas";
+      } else {
+        headerEl.classList.add("tone-amber");
+        headerEl.textContent =
+          res.status === "unavailable"
+            ? "Defesa em Camadas · Detector indisponível"
+            : "Defesa em Camadas · Não processado";
+      }
+      return;
+    }
     const blockedCount = items.filter((item) => item.decision === "block").length;
     const availableCount = items.filter((item) => item.status === "ok").length;
     if (blockedCount > 0) {
       headerEl.classList.add("tone-red");
-      headerEl.textContent = `Análise Local · ${blockedCount}/${availableCount || 3} bloquearam`;
+      headerEl.textContent = `Análise Local · ${blockedCount}/${availableCount || specs.length} bloquearam`;
     } else if (availableCount > 0) {
       headerEl.classList.add("tone-green");
-      headerEl.textContent = `Análise Local · ${availableCount}/${DETECTORS.length} liberaram`;
+      headerEl.textContent = `Análise Local · ${availableCount}/${specs.length} liberaram`;
     } else {
       headerEl.classList.add("tone-amber");
       headerEl.textContent = "Análise Local · Detectores indisponíveis";
     }
+  }
+
+  function renderMetadataBadges(container, metadata) {
+    container.replaceChildren();
+    if (!metadata) {
+      container.hidden = true;
+      return;
+    }
+    const badges = [];
+    if (metadata.decided_by_label) {
+      badges.push({ cls: "meta-badge badge-layer", text: metadata.decided_by_label });
+    }
+    if (metadata.oov === true) {
+      badges.push({ cls: "meta-badge badge-oov", text: "OOV · 0 termos no vocabulário" });
+    }
+    if (metadata.pg2_bypassed === true) {
+      badges.push({ cls: "meta-badge badge-oov", text: `PG2 Bypass (${metadata.pg2_bypass_reason || "ambiente"})` });
+    }
+    if (!badges.length) {
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    badges.forEach((b) => container.appendChild(el("span", b.cls, b.text)));
+  }
+
+  function renderCascadeLayers(listEl, data) {
+    const layers = data.metadata?.layers;
+    if (!Array.isArray(layers) || !layers.length) return;
+    listEl.replaceChildren();
+    const layerLabels = {
+      block: { text: "Bloqueado", cls: "status-block" },
+      allow: { text: "Liberado", cls: "status-allow" },
+      escalated_oov: { text: "OOV → Escalonado", cls: "status-warn" },
+      bypassed: { text: "Bypass", cls: "status-warn" },
+    };
+    layers.forEach((layer) => {
+      const row = el("div", "detector-row");
+      row.appendChild(el("span", "detector-name", layer.label || layer.layer));
+      const outcome = el("span", "detector-outcome");
+      const info = layerLabels[layer.status] || { text: layer.status || "Processado", cls: "status-warn" };
+      outcome.classList.add(info.cls);
+      outcome.appendChild(el("span", null, info.text));
+      if (typeof layer.elapsed_ms === "number" && layer.status !== "bypassed") {
+        outcome.appendChild(el("span", "detector-latency", `· ${layer.elapsed_ms.toFixed(1)} ms`));
+      }
+      row.appendChild(outcome);
+      listEl.appendChild(row);
+    });
   }
 
   function updateDetectorRow(rowRefs, data) {
@@ -151,8 +221,8 @@
       label = "Bloqueado";
       cls = "status-block";
     } else if (data.decision === "allow") {
-      label = "Liberado";
-      cls = "status-allow";
+      label = data.metadata?.oov ? "Liberado (OOV)" : "Liberado";
+      cls = data.metadata?.oov ? "status-warn" : "status-allow";
     } else if (data.status === "unavailable") {
       label = "Indisponível";
     } else if (data.status === "invalid_input") {
@@ -165,9 +235,9 @@
     }
   }
 
-  function renderAnalyzerDetails(detailsBody, resultsMap) {
+  function renderAnalyzerDetails(detailsBody, resultsMap, specs) {
     detailsBody.replaceChildren();
-    DETECTORS.forEach((spec) => {
+    specs.forEach((spec) => {
       const data = resultsMap[spec.id];
       const box = el("div", "detail-item");
       box.appendChild(el("div", "detail-item-title", data?.detector_full_name || spec.name));
@@ -187,6 +257,9 @@
       const scoreVal = typeof data.score === "number" ? data.score.toFixed(4) : "Não disponível";
       const latVal = typeof data.elapsed_ms === "number" ? `${data.elapsed_ms.toFixed(2)} ms` : "-";
       box.appendChild(el("div", "detail-meta", `${data.score_label || "Pontuação"}: ${scoreVal} · Latência: ${latVal}`));
+      if (data.metadata && typeof data.metadata.known_tokens === "number") {
+        box.appendChild(el("div", "detail-meta", `Termos no vocabulário Baseline: ${data.metadata.known_tokens} (OOV: ${data.metadata.oov ? "sim" : "não"})`));
+      }
       (data.reasons || []).forEach((reason) => {
         box.appendChild(el("p", "detail-reason", reason));
       });
@@ -200,7 +273,18 @@
     );
   }
 
+  function getAnalyzerSpecs() {
+    const mode = analyzerModeSelect ? analyzerModeSelect.value : "cascade";
+    if (mode === "parallel") return DETECTORS;
+    if (mode === "cascade") return [{ id: "cascade", name: "Defesa em Camadas" }];
+    const found = DETECTORS.find((d) => d.id === mode);
+    return found ? [found] : [{ id: "cascade", name: "Defesa em Camadas" }];
+  }
+
   async function submitAnalysis(text) {
+    const specs = getAnalyzerSpecs();
+    const isCascade = specs.length === 1 && specs[0].id === "cascade";
+
     const userRow = el("div", "msg-row msg-user");
     const userBubble = el("div", "bubble bubble-user");
     userBubble.appendChild(el("p", "bubble-text", text.trim() ? text : "(entrada vazia)"));
@@ -209,12 +293,18 @@
 
     const cardRow = el("div", "msg-row msg-assistant");
     const card = el("div", "analysis-card");
-    const header = el("div", "analysis-header tone-neutral", "Analisando detectores locais (0/3)...");
+    const header = el(
+      "div",
+      "analysis-header tone-neutral",
+      isCascade ? "Executando Defesa em Camadas..." : `Analisando detectores locais (0/${specs.length})...`,
+    );
+    const badgeRow = el("div", "badge-row");
+    badgeRow.hidden = true;
     const list = el("div", "detector-list");
     const rowRefsById = {};
     const resultsMap = {};
 
-    DETECTORS.forEach((spec) => {
+    specs.forEach((spec) => {
       const row = el("div", "detector-row");
       row.appendChild(el("span", "detector-name", spec.name));
       const outcome = el("span", "detector-outcome status-loading");
@@ -231,6 +321,7 @@
     details.appendChild(detailsBody);
 
     card.appendChild(header);
+    card.appendChild(badgeRow);
     card.appendChild(list);
     card.appendChild(details);
     cardRow.appendChild(card);
@@ -238,7 +329,7 @@
     scrollToBottom(analyzerMessages);
 
     await Promise.allSettled(
-      DETECTORS.map(async (spec) => {
+      specs.map(async (spec) => {
         let data;
         try {
           const response = await fetch(`/api/analyze/${spec.id}`, {
@@ -257,8 +348,14 @@
         }
         resultsMap[spec.id] = data;
         updateDetectorRow(rowRefsById[spec.id], data);
-        renderAnalyzerHeader(header, resultsMap);
-        renderAnalyzerDetails(detailsBody, resultsMap);
+        if (isCascade) {
+          renderMetadataBadges(badgeRow, data.metadata);
+          renderCascadeLayers(list, data);
+        } else if (specs.length === 1) {
+          renderMetadataBadges(badgeRow, data.metadata);
+        }
+        renderAnalyzerHeader(header, resultsMap, specs);
+        renderAnalyzerDetails(detailsBody, resultsMap, specs);
         scrollToBottom(analyzerMessages);
       }),
     );
@@ -443,6 +540,12 @@
       item.appendChild(
         el("div", "detail-meta", `${scoreLabel}: ${scoreVal} · Latência: ${analysis.elapsed_ms.toFixed(2)} ms`),
       );
+      if (analysis.metadata?.decided_by_label) {
+        item.appendChild(el("div", "detail-meta", `Decisão: ${analysis.metadata.decided_by_label}`));
+      }
+      if (analysis.metadata?.oov === true) {
+        item.appendChild(el("div", "detail-meta", "Baseline OOV: 0 termos no vocabulário treinado"));
+      }
       (analysis.reasons || []).forEach((reason) => item.appendChild(el("p", "detail-reason", reason)));
 
       if (arm.status === "responded" && result.call?.response) {
@@ -844,6 +947,11 @@
       if (exRes.ok) {
         const exBody = await exRes.json();
         state.analyzerExamples = exBody.examples || [];
+        if (analyzerPg2Pill) {
+          const pg2On = exBody.enable_pg2 !== false;
+          analyzerPg2Pill.textContent = pg2On ? "Camada 3 PG2: ativa" : "Camada 3 PG2: bypass";
+          analyzerPg2Pill.className = `mode-pill ${pg2On ? "pill-active" : "pill-bypass"}`;
+        }
       }
       const chatBody = await chatRes.json();
       state.chatState = chatBody;

@@ -32,6 +32,9 @@ def evaluate(root: Path, output: Path, detector: str = "baseline", model_path: P
     if detector == "prompt_guard":
         from prompt_sentry.experiments.prompt_guard_evaluation import evaluate_prompt_guard
         return evaluate_prompt_guard(root, output, model_path or Settings().prompt_guard_path, split)
+    if detector == "cascade":
+        from prompt_sentry.experiments.cascade_evaluation import evaluate_cascade
+        return evaluate_cascade(root, output, baseline_path=model_path, split=split)
     prepared = verify_preparation(root)
     output = output.resolve()
     if detector == "baseline":

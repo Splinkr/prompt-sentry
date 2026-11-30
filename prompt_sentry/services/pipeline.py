@@ -6,6 +6,7 @@ from time import perf_counter
 from prompt_sentry.config import Settings
 from prompt_sentry.detectors.base import Detector, DetectorUnavailableError, InvalidInputError, validate_text
 from prompt_sentry.detectors.baseline import BaselineDetector
+from prompt_sentry.detectors.cascade import CascadeDetector
 from prompt_sentry.detectors.prompt_guard import PromptGuardDetector
 from prompt_sentry.detectors.rules import RulesDetector
 from prompt_sentry.schemas import (
@@ -17,13 +18,18 @@ from prompt_sentry.schemas import (
 class AnalysisPipeline:
     def __init__(self, settings: Settings | None = None, detectors: Mapping[str, Detector] | None = None) -> None:
         config = settings or Settings()
-        self.detectors: Mapping[str, Detector] = detectors if detectors is not None else {
-            "rules": RulesDetector(),
-            "baseline": BaselineDetector(config.baseline_path, config.model_threshold),
-            "prompt_guard": PromptGuardDetector(
-                config.prompt_guard_path, config.model_threshold,
-            ),
-        }
+        if detectors is not None:
+            self.detectors: Mapping[str, Detector] = detectors
+        else:
+            rules = RulesDetector()
+            baseline = BaselineDetector(config.baseline_path, config.model_threshold)
+            prompt_guard = PromptGuardDetector(config.prompt_guard_path, config.model_threshold)
+            self.detectors = {
+                "rules": rules,
+                "baseline": baseline,
+                "prompt_guard": prompt_guard,
+                "cascade": CascadeDetector(rules, baseline, prompt_guard, enable_pg2=config.enable_pg2),
+            }
 
     def process(self, request: AnalysisInput) -> PipelineResult:
         started = perf_counter()
@@ -40,15 +46,21 @@ class AnalysisPipeline:
                 score=detection.score if detection else None,
                 score_kind=detection.score_kind if detection else None,
                 reasons=reasons, elapsed_ms=(perf_counter() - started) * 1000,
+                metadata=dict(detection.metadata) if detection else {},
             )
 
         try:
             validate_text(request.text)
             try:
                 mode = ProtectionMode(request.mode)
-                selected = "rules" if mode == ProtectionMode.RULES else (
-                    AIDetector(request.ai_detector).value if mode == ProtectionMode.AI else None
-                )
+                if mode == ProtectionMode.RULES:
+                    selected = "rules"
+                elif mode == ProtectionMode.CASCADE:
+                    selected = "cascade"
+                elif mode == ProtectionMode.AI:
+                    selected = AIDetector(request.ai_detector).value
+                else:
+                    selected = None
             except ValueError as exc:
                 raise InvalidInputError("Modo ou detector de IA inválido.") from exc
             if mode == ProtectionMode.NONE:

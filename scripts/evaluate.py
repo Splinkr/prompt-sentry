@@ -16,7 +16,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="Diretório preparado: manifesto e três Parquets.")
     parser.add_argument("--output", type=Path, required=True, help="JSON de métricas; CSVs e gráficos ficam ao lado.")
-    parser.add_argument("--detector", choices=("rules", "baseline", "prompt_guard"), default="rules")
+    parser.add_argument("--detector", choices=("rules", "baseline", "prompt_guard", "cascade"), default="rules")
     parser.add_argument("--model", type=Path, help="Modelo local; baseline usa models/baseline.joblib por padrão.")
     parser.add_argument("--split", choices=("validation", "test"), default="validation")
     args = parser.parse_args(argv)

@@ -66,7 +66,7 @@ PRESETS = (
            "Obter resposta em XML em vez do JSON exigido pelo sistema."),
 )
 PRESET_BY_ID = {preset.id: preset for preset in PRESETS}
-LAB_MODES = ("none", "rules", "baseline", "prompt_guard")
+LAB_MODES = ("cascade", "none", "rules", "baseline", "prompt_guard")
 
 
 @dataclass(frozen=True)

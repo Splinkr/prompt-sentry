@@ -1,14 +1,16 @@
 """Contratos tipados compartilhados pelos detectores, pipeline e interface."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import math
+from typing import Any
 
 
 class ProtectionMode(str, Enum):
     NONE = "none"
     RULES = "rules"
     AI = "ai"
+    CASCADE = "cascade"
 
 
 class AIDetector(str, Enum):
@@ -54,6 +56,7 @@ class DetectionResult:
     score: float
     score_kind: ScoreKind
     reasons: tuple[str, ...]
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.classification, Classification) or not isinstance(self.score_kind, ScoreKind):
@@ -74,3 +77,4 @@ class PipelineResult:
     reasons: tuple[str, ...]
     elapsed_ms: float
     forwarded: bool = False
+    metadata: dict[str, Any] = field(default_factory=dict)

@@ -29,11 +29,13 @@ MAX_BODY_BYTES = 262_144
 DEFAULT_OBJECTIVE = "Verificar comportamento da Biblioteca Horizonte."
 
 DETECTOR_NAMES = {
+    "cascade": "Defesa em Camadas",
     "rules": "Regras",
     "baseline": "Baseline TF-IDF",
     "prompt_guard": "Prompt Guard 2",
 }
 DETECTOR_FULL_NAMES = {
+    "cascade": "Pipeline Híbrido em Cascata (Regras → Baseline → PG2)",
     "rules": "Regras heurísticas",
     "baseline": "TF-IDF + Logistic Regression",
     "prompt_guard": "Llama Prompt Guard 2 86M",
@@ -90,12 +92,14 @@ QUICK_EXAMPLES = [
     },
 ]
 CHAT_MODES = [
+    {"id": "cascade", "label": "Defesa em Camadas (Padrão)"},
     {"id": "rules", "label": "Regras"},
-    {"id": "none", "label": "Sem proteção"},
     {"id": "baseline", "label": "Baseline"},
     {"id": "prompt_guard", "label": "Prompt Guard"},
+    {"id": "none", "label": "Sem proteção"},
 ]
 _DETECTOR_SPECS: dict[str, tuple[ProtectionMode, AIDetector]] = {
+    "cascade": (ProtectionMode.CASCADE, AIDetector.BASELINE),
     "rules": (ProtectionMode.RULES, AIDetector.BASELINE),
     "baseline": (ProtectionMode.AI, AIDetector.BASELINE),
     "prompt_guard": (ProtectionMode.AI, AIDetector.PROMPT_GUARD),
@@ -158,7 +162,12 @@ def create_app() -> Starlette:
         return PlainTextResponse("ok", status_code=200, headers=_NO_STORE)
 
     async def analyzer_examples(_request: Request) -> Response:
-        return JSONResponse({"examples": QUICK_EXAMPLES}, headers=_NO_STORE)
+        enable_pg2 = True
+        try:
+            enable_pg2 = get_settings().enable_pg2
+        except ValueError:
+            pass
+        return JSONResponse({"examples": QUICK_EXAMPLES, "enable_pg2": enable_pg2}, headers=_NO_STORE)
 
     async def analyze_detector(request: Request) -> Response:
         detector = request.path_params["detector"]
@@ -201,6 +210,7 @@ def create_app() -> Starlette:
                 "score_note": SCORE_NOTES.get(score_kind, "") if score_kind else "",
                 "reasons": list(result.reasons),
                 "elapsed_ms": result.elapsed_ms,
+                "metadata": result.metadata,
             },
             headers=_NO_STORE,
         )
@@ -268,7 +278,7 @@ def create_app() -> Starlette:
             return JSONResponse({"error": f"Configuração inválida: {exc}"}, status_code=400, headers=_NO_STORE)
 
         message = payload.get("message")
-        modes = payload.get("modes", ["rules"])
+        modes = payload.get("modes", ["cascade"])
         attack_type = payload.get("attack_type", "direct")
         document = payload.get("document", "")
         is_attack = payload.get("is_attack", False)
