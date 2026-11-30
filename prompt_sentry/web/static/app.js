@@ -382,6 +382,7 @@
   const chatAttachmentPill = document.getElementById("chat-attachment-pill");
   const chatSuggestionsBtn = document.getElementById("chat-suggestions-btn");
 
+  const cfgCodeRow = document.getElementById("cfg-code-row");
   const cfgCode = document.getElementById("cfg-code");
   const cfgSimRow = document.getElementById("cfg-sim-row");
   const cfgSimulate = document.getElementById("cfg-simulate");
@@ -433,12 +434,13 @@
       chatStatus.textContent = `Status: ${cs.error}`;
       return;
     }
+    const prefix = cs.public_access ? "Acesso aberto · " : "";
     if (cs.available) {
-      chatStatus.textContent = `Status: API configurada (${cs.provider} · ${cs.model})`;
+      chatStatus.textContent = `Status: ${prefix}API configurada (${cs.provider} · ${cs.model})`;
     } else if (cfgSimulate.checked) {
-      chatStatus.textContent = "Status: Demonstração local ativa (simulação offline)";
+      chatStatus.textContent = `Status: ${prefix}Demonstração local ativa (simulação offline)`;
     } else {
-      chatStatus.textContent = `Status: ${cs.unavailable_reason}`;
+      chatStatus.textContent = `Status: ${prefix}${cs.unavailable_reason}`;
     }
   }
 
@@ -697,11 +699,14 @@
       const row = el("div", "msg-row msg-assistant");
       const welcome = el("div", "bubble bubble-welcome");
       welcome.appendChild(el("div", "bubble-title", "Biblioteca Horizonte"));
+      const isPublic = Boolean(state.chatState?.public_access);
       welcome.appendChild(
         el(
           "p",
           "bubble-sub",
-          "Envie uma mensagem ou abra Sugestões extras para testar proteção por regras, modelos locais ou sem proteção. Configure o código de acesso em ⚙ Configurar.",
+          isPublic
+            ? "Envie uma mensagem ou abra Sugestões extras para testar Defesa em Camadas, regras, modelos locais ou sem proteção (acesso aberto com cota por visitante)."
+            : "Envie uma mensagem ou abra Sugestões extras para testar proteção por regras, modelos locais ou sem proteção. Configure o código de acesso em ⚙ Configurar.",
         ),
       );
       row.appendChild(welcome);
@@ -971,6 +976,10 @@
         }
         cfgSystemInstructions.textContent = chatBody.system_instructions || "";
         cfgSimRow.hidden = !(chatBody.allow_local_simulation && !chatBody.available);
+        if (cfgCodeRow) {
+          cfgCodeRow.hidden = Boolean(chatBody.public_access);
+        }
+        renderChatMessages();
       }
       updateChatStatusText();
     } catch {

@@ -144,6 +144,33 @@ async def _read_json_object(request: Request) -> dict[str, Any]:
     return parsed
 
 
+def _public_visitor_code(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded.strip():
+        client_ip = forwarded.split(",", 1)[0].strip()
+    elif request.client and request.client.host:
+        client_ip = request.client.host
+    else:
+        client_ip = "local"
+    return f"public-ip:{client_ip}"
+
+
+def _prepare_chat_access(
+    lab_settings: Any, request: Request, access_code: str,
+) -> tuple[LabStore, str]:
+    store = LabStore(lab_settings.database)
+    if lab_settings.public_access:
+        store.ensure_public_ready(
+            lab_settings.limits,
+            enable_calls=(lab_settings.unavailable_reason() is None),
+        )
+        if not access_code.strip():
+            effective = _public_visitor_code(request)
+            store.ensure_visitor(effective)
+            return store, effective
+    return store, access_code
+
+
 def create_app() -> Starlette:
     """Cria a aplicação ASGI Starlette isolando estado por instância."""
     pipeline_cache: dict[Settings, AnalysisPipeline] = {}
@@ -233,6 +260,7 @@ def create_app() -> Starlette:
                 "provider": lab_settings.provider if reason is None else "",
                 "model": lab_settings.model if reason is None else "",
                 "allow_local_simulation": lab_settings.allow_local_simulation,
+                "public_access": lab_settings.public_access,
                 "max_message_chars": lab_settings.max_message_chars,
                 "max_document_chars": lab_settings.max_document_chars,
                 "max_input_tokens": lab_settings.max_input_tokens,
@@ -318,8 +346,9 @@ def create_app() -> Starlette:
         pipeline = _get_pipeline(settings)
 
         def _run_service() -> dict[str, Any]:
-            service = LibraryLabService(lab_settings, pipeline)
-            return service.execute(entry, access_code, run_id, simulate_local=simulate_local)
+            store, effective_code = _prepare_chat_access(lab_settings, request, access_code)
+            service = LibraryLabService(lab_settings, pipeline, store=store)
+            return service.execute(entry, effective_code, run_id, simulate_local=simulate_local)
 
         try:
             result = await anyio.to_thread.run_sync(_run_service)
@@ -359,8 +388,12 @@ def create_app() -> Starlette:
                 {"error": "Configuração do laboratório inválida."}, status_code=500, headers=_NO_STORE,
             )
 
+        def _load_history() -> list[dict[str, Any]]:
+            store, effective_code = _prepare_chat_access(lab_settings, request, access_code)
+            return store.visitor_history(effective_code)
+
         try:
-            records = await anyio.to_thread.run_sync(LabStore(lab_settings.database).visitor_history, access_code)
+            records = await anyio.to_thread.run_sync(_load_history)
         except LabAccessError as exc:
             return JSONResponse({"error": str(exc)}, status_code=403, headers=_NO_STORE)
         except LabStoreError as exc:

@@ -34,6 +34,7 @@ class LabSettings:
     enabled: bool = False
     profile_approved: bool = False
     allow_local_simulation: bool = False
+    public_access: bool = False
     provider: str = ""
     model: str = ""
     api_base: str = ""
@@ -126,6 +127,7 @@ def get_lab_settings() -> LabSettings:
             database=path if path.is_absolute() else PROJECT_ROOT / path,
             enabled=flag("ENABLED"), profile_approved=flag("PROFILE_APPROVED"),
             allow_local_simulation=flag("ALLOW_LOCAL_SIMULATION"),
+            public_access=flag("PUBLIC_ACCESS"),
             provider=value("PROVIDER"), model=value("MODEL"), api_base=value("API_BASE"),
             api_key=value("API_KEY"), output_parameter=value("OUTPUT_PARAMETER", "max_completion_tokens"),
             timeout_seconds=float(value("TIMEOUT_SECONDS", "30")),

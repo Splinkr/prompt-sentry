@@ -184,6 +184,7 @@ def test_env_examples_parse_disabled_and_safe(
     lab_settings = get_lab_settings()
     assert not lab_settings.enabled and not lab_settings.profile_approved
     assert not lab_settings.allow_local_simulation
+    assert not lab_settings.public_access
     assert lab_settings.unavailable_reason() is not None
     assert lab_settings.database.as_posix().endswith(f"{expected_prefix}data/lab/lab.sqlite3")
     assert lab_settings.limits == LabLimits(
@@ -427,6 +428,7 @@ def test_railway_env_and_requirements_lean_without_torch(monkeypatch: pytest.Mon
     assert lab_settings.enabled is False
     assert lab_settings.profile_approved is False
     assert lab_settings.allow_local_simulation is True
+    assert lab_settings.public_access is True
 
     _, railway_pkgs = _parse_pinned_requirements(PROJECT_ROOT / "requirements-railway.txt")
     for excluded in ("torch", "transformers", "streamlit", "pytest", "datasets", "matplotlib"):

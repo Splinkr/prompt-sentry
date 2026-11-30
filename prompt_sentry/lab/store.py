@@ -120,6 +120,26 @@ class LabStore:
             self._policy(connection)
             connection.execute("UPDATE policy SET enabled=? WHERE id=1", (int(enabled),))
 
+    def ensure_public_ready(self, limits: LabLimits = LabLimits(), *, enable_calls: bool = False) -> None:
+        """Inicializa o banco somente se ainda não existir (modo acesso público)."""
+        if not self.path.exists():
+            try:
+                self.initialize(limits)
+            except LabStoreError:
+                if not self.path.exists():
+                    raise
+            else:
+                if enable_calls:
+                    self.set_enabled(True)
+
+    def ensure_visitor(self, code: str) -> str:
+        """Garante registro de visitante por identificador (código/IP) sem reiniciar cotas."""
+        visitor_id = code_hash(code)
+        with self._connection(True) as connection:
+            self._policy(connection)
+            connection.execute("INSERT OR IGNORE INTO visitors(visitor_id) VALUES (?)", (visitor_id,))
+        return visitor_id
+
     def issue_code(self) -> tuple[str, str]:
         code = secrets.token_urlsafe(24)
         visitor_id = code_hash(code)
