@@ -24,11 +24,20 @@ class AnalysisPipeline:
             rules = RulesDetector()
             baseline = BaselineDetector(config.baseline_path, config.model_threshold)
             prompt_guard = PromptGuardDetector(config.prompt_guard_path, config.model_threshold)
+            pg2_cascade_threshold = (
+                config.model_threshold if config.model_threshold is not None else config.pg2_operational_threshold
+            )
             self.detectors = {
                 "rules": rules,
                 "baseline": baseline,
                 "prompt_guard": prompt_guard,
-                "cascade": CascadeDetector(rules, baseline, prompt_guard, enable_pg2=config.enable_pg2),
+                "cascade": CascadeDetector(
+                    rules,
+                    baseline,
+                    prompt_guard,
+                    enable_pg2=config.enable_pg2,
+                    pg2_threshold=pg2_cascade_threshold,
+                ),
             }
 
     def process(self, request: AnalysisInput) -> PipelineResult:

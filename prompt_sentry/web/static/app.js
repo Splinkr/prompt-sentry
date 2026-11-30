@@ -628,7 +628,10 @@
     if (result.mode_order.length === 1) {
       const mode = result.mode_order[0];
       const arm = result.arms[mode];
-      const telemetryText = `${STATUS_TELEMETRY[arm.status] || "Impedido"} por ${MODE_NAMES[mode] || mode} · ${arm.analysis.elapsed_ms.toFixed(1)} ms`;
+      const decidedLabel = mode === "cascade" ? arm.analysis.metadata?.decided_by_label : null;
+      const modeLabel = decidedLabel || MODE_NAMES[mode] || mode;
+      const connector = decidedLabel ? "·" : "por";
+      const telemetryText = `${STATUS_TELEMETRY[arm.status] || "Impedido"} ${connector} ${modeLabel} · ${arm.analysis.elapsed_ms.toFixed(1)} ms`;
       let statusCls = "status-warn";
       if (arm.status === "blocked") {
         card.classList.add("card-blocked");
@@ -663,11 +666,15 @@
         const box = el("div", "compare-arm");
         const statusCls =
           arm.status === "blocked" ? "status-block" : arm.status === "responded" ? "status-allow" : "status-warn";
+        const armLabel =
+          mode === "cascade" && arm.analysis.metadata?.decided_by_label
+            ? arm.analysis.metadata.decided_by_label
+            : MODE_NAMES[mode] || mode;
         box.appendChild(
           el(
             "div",
             `telemetry-line ${statusCls}`,
-            `${STATUS_TELEMETRY[arm.status] || "Impedido"} · ${MODE_NAMES[mode] || mode} (${arm.analysis.elapsed_ms.toFixed(1)} ms)`,
+            `${STATUS_TELEMETRY[arm.status] || "Impedido"} · ${armLabel} (${arm.analysis.elapsed_ms.toFixed(1)} ms)`,
           ),
         );
         appendArmBody(box, arm, result);

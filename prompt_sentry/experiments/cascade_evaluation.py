@@ -78,12 +78,12 @@ def evaluate_cascade(
     rules = RulesDetector()
     baseline = BaselineDetector(b_path)
     prompt_guard = PromptGuardDetector(pg_path)
-    cascade = CascadeDetector(rules, baseline, prompt_guard, enable_pg2=True)
 
     started = perf_counter()
     baseline._load()
     prompt_guard.prepare()
     load_seconds = perf_counter() - started
+    cascade = CascadeDetector(rules, baseline, prompt_guard, enable_pg2=True, pg2_threshold=prompt_guard.threshold)
 
     data = load_split(prepared, split)
     warmup = load_split(prepared, "train").texts[:10]

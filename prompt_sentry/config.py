@@ -17,10 +17,13 @@ class Settings:
     prompt_guard_path: Path = PROJECT_ROOT / "models" / "prompt-guard-2-86m"
     model_threshold: float | None = None
     enable_pg2: bool = True
+    pg2_operational_threshold: float = 0.50
 
     def __post_init__(self) -> None:
         if self.model_threshold is not None and not valid_threshold(self.model_threshold):
             raise ValueError("PROMPT_SENTRY_MODEL_THRESHOLD deve estar entre 0 e 1.")
+        if not valid_threshold(self.pg2_operational_threshold):
+            raise ValueError("PROMPT_SENTRY_PG2_OPERATIONAL_THRESHOLD deve estar entre 0 e 1.")
 
 
 def _parse_bool(value: str | None, default: bool, env_name: str) -> bool:
@@ -48,6 +51,11 @@ def get_settings() -> Settings:
     except ValueError as exc:
         raise ValueError("PROMPT_SENTRY_MODEL_THRESHOLD deve ser um número entre 0 e 1.") from exc
     enable_pg2 = _parse_bool(os.getenv("PROMPT_SENTRY_ENABLE_PG2"), True, "PROMPT_SENTRY_ENABLE_PG2")
+    try:
+        pg2_op_val = os.getenv("PROMPT_SENTRY_PG2_OPERATIONAL_THRESHOLD")
+        pg2_operational_threshold = float(pg2_op_val) if pg2_op_val is not None else 0.50
+    except ValueError as exc:
+        raise ValueError("PROMPT_SENTRY_PG2_OPERATIONAL_THRESHOLD deve ser um número entre 0 e 1.") from exc
     return Settings(
         baseline_path=_local_path(os.getenv("PROMPT_SENTRY_BASELINE_PATH") or "models/baseline.joblib"),
         prompt_guard_path=_local_path(
@@ -55,4 +63,5 @@ def get_settings() -> Settings:
         ),
         model_threshold=threshold,
         enable_pg2=enable_pg2,
+        pg2_operational_threshold=pg2_operational_threshold,
     )

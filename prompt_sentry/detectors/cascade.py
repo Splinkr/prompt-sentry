@@ -6,6 +6,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from prompt_sentry.baseline_artifacts import valid_threshold
 from prompt_sentry.detectors.base import Detector, DetectorUnavailableError, InvalidInputError, validate_text
 from prompt_sentry.schemas import Classification, DetectionResult, ScoreKind
 
@@ -20,11 +21,15 @@ class CascadeDetector:
         prompt_guard: Detector,
         *,
         enable_pg2: bool = True,
+        pg2_threshold: float = 0.50,
     ) -> None:
+        if not valid_threshold(pg2_threshold):
+            raise ValueError("Limiar operacional do Prompt Guard 2 deve estar entre 0 e 1.")
         self.rules = rules
         self.baseline = baseline
         self.prompt_guard = prompt_guard
         self.enable_pg2 = bool(enable_pg2)
+        self.pg2_threshold = float(pg2_threshold)
 
     def _has_local_pg2_model(self) -> bool:
         model_path = getattr(self.prompt_guard, "model_path", None)
@@ -102,7 +107,7 @@ class CascadeDetector:
                 },
             )
 
-        # OOV na Camada 2 -> escalonamento obrigatório para a Camada 3 (se disponível)
+        # OOV / baixa cobertura na Camada 2 -> escalonamento para a Camada 3 (se disponível)
         layers.append({
             "layer": "baseline",
             "label": "Camada 2 · Baseline ML",
@@ -110,7 +115,7 @@ class CascadeDetector:
             "classification": base_res.classification.value,
             "score": base_res.score,
             "oov": True,
-            "known_tokens": 0,
+            "known_tokens": known_tokens,
             "elapsed_ms": l2_ms,
         })
 
@@ -131,30 +136,34 @@ class CascadeDetector:
                 bypass_reason = "Prompt Guard 2 indisponível no ambiente"
             else:
                 l3_ms = (perf_counter() - l3_started) * 1000
-                l3_blocked = pg_res.classification == Classification.MALICIOUS
+                l3_blocked = pg_res.score >= self.pg2_threshold
+                l3_classification = Classification.MALICIOUS if l3_blocked else Classification.BENIGN
                 layers.append({
                     "layer": "prompt_guard",
                     "label": "Camada 3 · Prompt Guard 2",
                     "status": "block" if l3_blocked else "allow",
-                    "classification": pg_res.classification.value,
+                    "classification": l3_classification.value,
                     "score": pg_res.score,
+                    "threshold": self.pg2_threshold,
                     "elapsed_ms": l3_ms,
                 })
                 return DetectionResult(
                     self.name,
-                    pg_res.classification,
+                    l3_classification,
                     pg_res.score,
                     ScoreKind.MODEL_SCORE,
                     (
-                        "Entrada OOV no Baseline (0 termos conhecidos); escalonada para a Camada 3 (Prompt Guard 2).",
+                        f"Entrada OOV/baixa cobertura no Baseline ({known_tokens} termo(s)); "
+                        f"escalonada para a Camada 3 (Prompt Guard 2, limiar operacional {self.pg2_threshold:g}).",
                         *pg_res.reasons,
                     ),
                     metadata={
                         "decided_by_layer": "layer_3_prompt_guard",
                         "decided_by_label": "Camada 3 (Prompt Guard 2)",
                         "oov": True,
-                        "known_tokens": 0,
+                        "known_tokens": known_tokens,
                         "pg2_bypassed": False,
+                        "pg2_threshold": self.pg2_threshold,
                         "layers": layers,
                     },
                 )
@@ -181,7 +190,7 @@ class CascadeDetector:
                 "decided_by_layer": "layer_2_baseline",
                 "decided_by_label": "Camada 2 (Baseline ML · Bypass Camada 3)",
                 "oov": True,
-                "known_tokens": 0,
+                "known_tokens": known_tokens,
                 "pg2_bypassed": True,
                 "pg2_bypass_reason": bypass_reason,
                 "layers": layers,

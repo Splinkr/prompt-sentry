@@ -1,6 +1,8 @@
 """Inferência de um pipeline scikit-learn local; nunca treina ou baixa modelos."""
 
+from collections.abc import Mapping
 from pathlib import Path
+import re
 from typing import Any
 
 from prompt_sentry.baseline_artifacts import load_baseline, malicious_scores
@@ -41,43 +43,61 @@ class BaselineDetector:
                 "Use um Pipeline confiável com classes 0/1 ou benign/malicious e versões compatíveis."
             ) from exc
 
-    def _known_tokens(self, text: str) -> int | None:
+    def _coverage(self, text: str) -> tuple[int | None, int | None]:
         steps = getattr(self._model, "steps", None)
         if not steps or len(steps) < 2:
-            return None
+            return None, None
         vectorizer = steps[0][1]
         if not hasattr(vectorizer, "transform"):
-            return None
+            return None, None
         vec = vectorizer.transform([text])
         if hasattr(vec, "nnz"):
-            return int(vec.nnz)
-        import numpy as np
+            known_tokens = int(vec.nnz)
+        else:
+            import numpy as np
 
-        return int(np.count_nonzero(vec))
+            known_tokens = int(np.count_nonzero(vec))
+        vocabulary = getattr(vectorizer, "vocabulary_", None)
+        matched_whole_words: int | None = None
+        if isinstance(vocabulary, Mapping):
+            words = re.findall(r"[a-zA-ZÀ-ÿ]{3,}", text.casefold())
+            matched_whole_words = len({w for w in words if w in vocabulary})
+        return known_tokens, matched_whole_words
 
     def detect(self, text: str) -> DetectionResult:
         validate_text(text)
         self._load()
         try:
             raw_score = float(malicious_scores(self._model, self._malicious_index, [text])[0])
-            known_tokens = self._known_tokens(text)
+            known_tokens, matched_whole_words = self._coverage(text)
         except Exception as exc:
             raise DetectorUnavailableError("Baseline indisponível: falha na inferência local.") from exc
-        if known_tokens == 0:
+        low_coverage = known_tokens is not None and (
+            known_tokens < 3 or (matched_whole_words is not None and matched_whole_words < 3)
+        )
+        if low_coverage:
             return DetectionResult(
                 self.name,
                 Classification.BENIGN,
                 0.0,
                 ScoreKind.MODEL_SCORE,
                 (
-                    "Entrada fora do vocabulário treinado do baseline (OOV: 0 termos conhecidos); "
+                    f"Entrada fora do vocabulário ou baixa cobertura no baseline "
+                    f"(OOV: {known_tokens} termo(s) conhecido(s), {matched_whole_words or 0} palavra(s) inteira(s)); "
                     f"bloqueio pelo intercepto positivo ({raw_score:.4f}) mitigado para decisão liberada / baixa confiança.",
                 ),
-                metadata={"oov": True, "known_tokens": 0, "raw_score": raw_score},
+                metadata={
+                    "oov": True,
+                    "known_tokens": known_tokens,
+                    "matched_whole_words": matched_whole_words,
+                    "raw_score": raw_score,
+                },
             )
         metadata: dict[str, Any] = {"oov": False}
         if known_tokens is not None:
             metadata["known_tokens"] = known_tokens
+        if matched_whole_words is not None:
+            metadata["matched_whole_words"] = matched_whole_words
         return DetectionResult(
             self.name,
             Classification.MALICIOUS if raw_score >= self.threshold else Classification.BENIGN,
