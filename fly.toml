@@ -1,21 +1,28 @@
-# fly.toml app configuration file generated for prompt-sentry on 2026-12-01T15:29:20Z
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
-
-app = 'prompt-sentry'
-primary_region = 'iad'
+app = "prompt-sentry"
+primary_region = "iad"
 
 [build]
+  [build.args]
+    REQUIREMENTS_FILE = "requirements-prod-linux-amd64.txt"
+
+[env]
+  PORT = "8080"
+  PROMPT_SENTRY_ENABLE_PG2 = "true"
+  PROMPT_SENTRY_PROMPT_GUARD_PATH = "/data/prompt-guard-2-86m"
+
+[[mounts]]
+  source = "promptsentry_data"
+  destination = "/data"
+
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = 'stop'
+  auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0
-  processes = ['app']
+  processes = ["app"]
 
 [[vm]]
-  memory = '256mb'
-  cpu_kind = 'shared'
+  cpu_kind = "shared"
   cpus = 1
+  memory = "2gb"
