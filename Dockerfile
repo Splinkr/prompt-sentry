@@ -26,7 +26,7 @@ WORKDIR /app
 
 COPY --chown=root:promptsentry app.py /app/app.py
 COPY --chown=root:promptsentry prompt_sentry /app/prompt_sentry
-COPY --chown=root:promptsentry scripts/lab_admin.py scripts/lab_backup.py scripts/verify_deployment.py scripts/prepare_prompt_guard.py /app/scripts/
+COPY --chown=root:promptsentry scripts/lab_admin.py scripts/lab_backup.py scripts/verify_deployment.py scripts/prepare_prompt_guard.py scripts/railway_bootstrap.py /app/scripts/
 
 RUN mkdir -p /app/data/lab /app/models \
     && chown root:promptsentry /app /app/data \

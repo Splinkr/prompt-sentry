@@ -190,11 +190,17 @@ def create_app() -> Starlette:
 
     async def analyzer_examples(_request: Request) -> Response:
         enable_pg2 = True
+        pg2_available = False
         try:
-            enable_pg2 = get_settings().enable_pg2
+            settings = get_settings()
+            enable_pg2 = settings.enable_pg2
+            pg2_available = bool(enable_pg2 and (settings.prompt_guard_path / "config.json").is_file())
         except ValueError:
             pass
-        return JSONResponse({"examples": QUICK_EXAMPLES, "enable_pg2": enable_pg2}, headers=_NO_STORE)
+        return JSONResponse(
+            {"examples": QUICK_EXAMPLES, "enable_pg2": enable_pg2, "pg2_available": pg2_available},
+            headers=_NO_STORE,
+        )
 
     async def analyze_detector(request: Request) -> Response:
         detector = request.path_params["detector"]

@@ -961,8 +961,16 @@
         state.analyzerExamples = exBody.examples || [];
         if (analyzerPg2Pill) {
           const pg2On = exBody.enable_pg2 !== false;
-          analyzerPg2Pill.textContent = pg2On ? "Camada 3 PG2: ativa" : "Camada 3 PG2: bypass";
-          analyzerPg2Pill.className = `mode-pill ${pg2On ? "pill-active" : "pill-bypass"}`;
+          if (!pg2On) {
+            analyzerPg2Pill.textContent = "Camada 3 PG2: bypass";
+            analyzerPg2Pill.className = "mode-pill pill-bypass";
+          } else if (exBody.pg2_available === false) {
+            analyzerPg2Pill.textContent = "Camada 3 PG2: modelo ausente";
+            analyzerPg2Pill.className = "mode-pill pill-warn";
+          } else {
+            analyzerPg2Pill.textContent = "Camada 3 PG2: ativa";
+            analyzerPg2Pill.className = "mode-pill pill-active";
+          }
         }
       }
       const chatBody = await chatRes.json();

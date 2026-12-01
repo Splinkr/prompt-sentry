@@ -32,7 +32,28 @@ def test_initial_page_and_health_endpoints() -> None:
 
     examples = client.get("/api/analyzer/examples")
     assert examples.status_code == 200
-    assert len(examples.json()["examples"]) == 5
+    body = examples.json()
+    assert len(body["examples"]) == 5
+    assert body["enable_pg2"] is True
+    assert body["pg2_available"] is False
+
+
+def test_analyzer_examples_pg2_availability_flags(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pg_dir = tmp_path / "pg2-ready"
+    pg_dir.mkdir()
+    (pg_dir / "config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("PROMPT_SENTRY_PROMPT_GUARD_PATH", str(pg_dir))
+
+    monkeypatch.setenv("PROMPT_SENTRY_ENABLE_PG2", "true")
+    client = TestClient(create_app())
+    body_on = client.get("/api/analyzer/examples").json()
+    assert body_on["enable_pg2"] is True
+    assert body_on["pg2_available"] is True
+
+    monkeypatch.setenv("PROMPT_SENTRY_ENABLE_PG2", "false")
+    body_off = client.get("/api/analyzer/examples").json()
+    assert body_off["enable_pg2"] is False
+    assert body_off["pg2_available"] is False
 
 
 @pytest.mark.parametrize("text,blocked", [

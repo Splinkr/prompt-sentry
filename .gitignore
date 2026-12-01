@@ -22,6 +22,7 @@ dist/
 .env.*
 !.env.example
 !.env.railway.example
+!.env.railway.full.example
 !deploy/.env.prod.example
 .streamlit/secrets.toml
 credentials*.json

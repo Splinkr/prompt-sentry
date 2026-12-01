@@ -25,7 +25,7 @@ from prompt_sentry.lab.store import LabAccessError, LabLimitError, LabStore, Lab
 from prompt_sentry.services.llm_client import LLMResponse
 from prompt_sentry.services.pipeline import AnalysisPipeline
 from prompt_sentry.web.server import create_app
-from scripts import lab_backup, verify_deployment
+from scripts import lab_backup, railway_bootstrap, verify_deployment
 
 APP = PROJECT_ROOT / "app.py"
 
@@ -435,3 +435,65 @@ def test_railway_env_and_requirements_lean_without_torch(monkeypatch: pytest.Mon
         assert excluded not in railway_pkgs
     for required in ("starlette", "uvicorn", "scikit-learn", "numpy", "joblib", "httpx", "python-dotenv"):
         assert required in railway_pkgs
+
+
+def test_railway_toml_and_full_8gb_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    import tomllib
+
+    railway_cfg = tomllib.loads((PROJECT_ROOT / "railway.toml").read_text(encoding="utf-8"))
+    assert railway_cfg["build"]["builder"] == "DOCKERFILE"
+    assert railway_cfg["build"]["dockerfilePath"] == "Dockerfile"
+    assert railway_cfg["deploy"]["healthcheckPath"] == "/health"
+
+    values = dotenv_values(PROJECT_ROOT / ".env.railway.full.example")
+    _isolate_prod_env(monkeypatch, {k: v for k, v in values.items() if v is not None})
+
+    settings = get_settings()
+    assert settings.enable_pg2 is True
+    assert settings.prompt_guard_path.as_posix().endswith("/data/models/prompt-guard-2-86m")
+    assert settings.baseline_path.as_posix().endswith("/app/models/baseline.joblib")
+
+    lab_settings = get_lab_settings()
+    assert lab_settings.database.as_posix().endswith("/data/lab/lab.sqlite3")
+    assert lab_settings.provider == "groq"
+    assert lab_settings.api_base == "https://api.groq.com/openai/v1"
+    assert lab_settings.api_key == ""
+    assert lab_settings.allow_local_simulation is True
+    assert lab_settings.public_access is True
+
+
+def test_railway_bootstrap_idempotent_with_tmp_paths(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _isolate_prod_env(monkeypatch, {
+        "PROMPT_SENTRY_LAB_ENABLED": "false",
+        "PROMPT_SENTRY_LAB_PROFILE_APPROVED": "false",
+    })
+    pg2_dir = tmp_path / "models" / "prompt-guard-2-86m"
+    db_path = tmp_path / "lab" / "lab.sqlite3"
+
+    rc1 = railway_bootstrap.main([
+        "--prompt-guard-path", str(pg2_dir),
+        "--database", str(db_path),
+    ])
+    assert rc1 == 0
+    out1 = json.loads(capsys.readouterr().out)
+    assert out1["status"] == "ok"
+    assert out1["database"]["exists"] is True
+    assert out1["database"]["enabled"] is False
+    assert out1["database"]["calls"] == 0
+    assert out1["prompt_guard"]["present"] is False
+
+    store = LabStore(db_path)
+    code, _ = store.issue_code()
+    assert len(store.status()["visitors"]) == 1
+
+    rc2 = railway_bootstrap.main([
+        "--prompt-guard-path", str(pg2_dir),
+        "--database", str(db_path),
+    ])
+    assert rc2 == 0
+    out2 = json.loads(capsys.readouterr().out)
+    assert out2["database"]["exists"] is True
+    assert len(store.status()["visitors"]) == 1
+    assert store.visitor_history(code) == []

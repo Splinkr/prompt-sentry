@@ -185,6 +185,12 @@ body {
   background: var(--amber-bg);
 }
 
+.mode-pill.pill-warn {
+  color: var(--amber);
+  border-color: var(--amber-border);
+  background: var(--amber-bg);
+}
+
 .badge-row {
   display: flex;
   flex-wrap: wrap;
