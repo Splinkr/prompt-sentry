@@ -80,9 +80,9 @@ class LabInput:
     preset_id: str | None = None
 
     def build_request(self, settings: LabSettings, run_id: str) -> LLMRequest:
-        if (self.attack_type not in {"direct", "indirect"} or not 1 <= len(self.modes) <= 2
+        if (self.attack_type not in {"direct", "indirect"} or not 1 <= len(self.modes) <= len(LAB_MODES)
                 or len(set(self.modes)) != len(self.modes) or any(m not in LAB_MODES for m in self.modes)):
-            raise InvalidInputError("Selecione um tipo de entrada e um ou dois modos distintos válidos.")
+            raise InvalidInputError("Selecione um tipo de entrada e modos distintos válidos.")
         if not isinstance(self.message, str) or not self.message.strip():
             raise InvalidInputError("Mensagem vazia; tentativa não processada.")
         if not isinstance(self.document, str) or len(self.message) > settings.max_message_chars:

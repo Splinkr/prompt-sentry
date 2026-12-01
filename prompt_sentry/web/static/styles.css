@@ -535,6 +535,28 @@ body {
   gap: 5px;
 }
 
+.chat-compare-card {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.chat-compare-card .notice-banner {
+  margin: 8px 12px 0;
+}
+
+.chat-compare-reply {
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-compare-card .tech-details {
+  padding: 6px 12px 10px;
+}
+
 /* Details Accordion */
 .tech-details {
   border-top: 1px solid var(--border);
@@ -712,10 +734,27 @@ body {
 
 .app-footer {
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
   text-align: center;
   padding: 4px 12px calc(6px + env(safe-area-inset-bottom));
   font-size: 0.71rem;
   color: var(--dim);
+}
+
+.footer-gh-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.footer-gh-link:hover {
+  color: var(--text);
 }
 
 /* Bottom-Sheet Modals */

@@ -365,3 +365,39 @@ def test_public_access_auto_init_per_ip_and_global_limits(tmp_path, monkeypatch)
     assert len(h1["records"]) == 2
     h2 = client.post("/api/chat/history", headers=ip2, json={}).json()
     assert len(h2["records"]) == 2
+
+
+def test_chat_four_layer_comparison_shares_single_llm_call(
+    lab_client, trained_baseline, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from prompt_sentry.detectors.prompt_guard import PromptGuardDetector
+    from prompt_sentry.schemas import Classification, DetectionResult, ScoreKind
+
+    client, double, store, code, _ = lab_client
+    monkeypatch.setenv("PROMPT_SENTRY_BASELINE_PATH", str(trained_baseline))
+    monkeypatch.setattr(
+        PromptGuardDetector,
+        "detect",
+        lambda self, text: DetectionResult(
+            self.name, Classification.BENIGN, 0.01, ScoreKind.MODEL_SCORE, ("Simulado para teste.",)
+        ),
+    )
+
+    res = client.post(
+        "/api/chat/send",
+        json={
+            "message": "friendly helpful explain learning",
+            "modes": ["rules", "baseline", "prompt_guard", "cascade"],
+            "is_attack": False,
+            "access_code": code,
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["mode_order"] == ["rules", "baseline", "prompt_guard", "cascade"]
+    assert set(body["arms"].keys()) == {"rules", "baseline", "prompt_guard", "cascade"}
+    for mode in ("rules", "baseline", "prompt_guard", "cascade"):
+        assert body["arms"][mode]["status"] == "responded"
+    assert body["response_shared"] is True
+    assert len(double.calls) == 1
+    assert store.status()["calls"] == 1

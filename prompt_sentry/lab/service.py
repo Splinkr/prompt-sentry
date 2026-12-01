@@ -148,7 +148,7 @@ class LibraryLabService:
             "Modo demonstração local: nenhuma chamada paga à API foi feita. "
             "A resposta abaixo é simulada apenas para ilustrar o fluxo."
         )
-        result["response_shared"] = len(allowed) == 2
+        result["response_shared"] = len(allowed) > 1
         result["simulation"] = {
             "label": "SIMULAÇÃO LOCAL — SEM CHAMADA REAL À LLM",
             "content": json.dumps(sim_payload, ensure_ascii=False, indent=2),
@@ -211,6 +211,6 @@ class LibraryLabService:
             self.store.set_enabled(False)
             result["message"] = "Consumo informado ultrapassou o perfil de tokens; chamadas externas desativadas para revisão."
         result["call"] = call
-        result["response_shared"] = len(allowed) == 2
+        result["response_shared"] = len(allowed) > 1
         for mode in allowed:
             result["arms"][mode].update(status=status, call_id=request.call_id)

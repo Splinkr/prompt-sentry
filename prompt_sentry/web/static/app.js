@@ -382,12 +382,8 @@
   const chatAttachmentPill = document.getElementById("chat-attachment-pill");
   const chatSuggestionsBtn = document.getElementById("chat-suggestions-btn");
 
-  const cfgCodeRow = document.getElementById("cfg-code-row");
-  const cfgCode = document.getElementById("cfg-code");
   const cfgSimRow = document.getElementById("cfg-sim-row");
   const cfgSimulate = document.getElementById("cfg-simulate");
-  const cfgSecondModeRow = document.getElementById("cfg-second-mode-row");
-  const cfgSecondMode = document.getElementById("cfg-second-mode");
   const cfgIndirect = document.getElementById("cfg-indirect");
   const cfgDocRow = document.getElementById("cfg-doc-row");
   const cfgDocument = document.getElementById("cfg-document");
@@ -405,26 +401,8 @@
     }
   });
 
-  function updateComparisonSelect() {
-    const primary = chatModeSelect.value;
-    const isComparing = chatCompareToggle.checked;
-    cfgSecondModeRow.hidden = !isComparing;
-    if (!isComparing) return;
-
-    const options =
-      primary !== "none"
-        ? ["none", ...Object.keys(MODE_NAMES).filter((m) => m !== "none" && m !== primary)]
-        : Object.keys(MODE_NAMES).filter((m) => m !== "none");
-    const previous = cfgSecondMode.value;
-    cfgSecondMode.replaceChildren();
-    options.forEach((modeId) => {
-      const opt = el("option", null, MODE_NAMES[modeId]);
-      opt.value = modeId;
-      cfgSecondMode.appendChild(opt);
-    });
-    if (options.includes(previous)) {
-      cfgSecondMode.value = previous;
-    }
+  function syncCompareModeUI() {
+    chatModeSelect.disabled = chatCompareToggle.checked;
   }
 
   function updateChatStatusText() {
@@ -450,15 +428,10 @@
     chatAttachmentPill.hidden = !indirect;
   }
 
-  chatModeSelect.addEventListener("change", updateComparisonSelect);
-  chatCompareToggle.addEventListener("change", updateComparisonSelect);
+  chatCompareToggle.addEventListener("change", syncCompareModeUI);
   cfgSimulate.addEventListener("change", updateChatStatusText);
   cfgIndirect.addEventListener("change", syncAttachmentUI);
-  cfgCode.addEventListener("input", () => {
-    cfgHistoryBox.hidden = true;
-    cfgHistoryBox.replaceChildren();
-    renderChatMessages();
-  });
+  syncCompareModeUI();
 
   function extractReplyText(rawContent) {
     try {
@@ -526,7 +499,7 @@
 
   function buildChatDetails(result) {
     const details = el("details", "tech-details");
-    details.appendChild(el("summary", null, "Ver detalhes"));
+    details.appendChild(el("summary", null, "Detalhes técnicos e pontuações"));
     const body = el("div", "details-body");
     body.appendChild(el("div", "detail-meta", `Execução ${result.run_id} · tempo total ${result.elapsed_ms.toFixed(2)} ms`));
 
@@ -595,6 +568,14 @@
     return details;
   }
 
+  const COMPARE_LAYER_NAMES = {
+    rules: "Camada 1 · Regras Heurísticas",
+    baseline: "Camada 2 · Baseline ML",
+    prompt_guard: "Camada 3 · Prompt Guard 2",
+    cascade: "Defesa em Camadas (Cascata)",
+    none: "Sem proteção",
+  };
+
   function renderAssistantBubble(result) {
     const row = el("div", "msg-row msg-assistant");
     const card = el("div", "chat-assistant-card");
@@ -622,7 +603,7 @@
         el(
           "div",
           "notice-banner notice-info",
-          "Uma única chamada compartilhada entre os dois modos liberados. O consumo é contabilizado uma vez.",
+          "Uma única chamada compartilhada entre os modos liberados. O consumo é contabilizado uma vez.",
         ),
       );
     }
@@ -647,42 +628,73 @@
       card.appendChild(el("div", `telemetry-line ${statusCls}`, telemetryText));
       appendArmBody(card, arm, result);
     } else {
+      card.classList.add("chat-compare-card");
+      const total = result.mode_order.length;
       const blocked = result.mode_order.filter((m) => result.arms[m].status === "blocked");
       const allowed = result.mode_order.filter((m) =>
         ["responded", "simulated", "disabled"].includes(result.arms[m].status),
       );
-      if (blocked.length && allowed.length) {
-        const bNames = blocked.map((m) => MODE_NAMES[m] || m).join(", ");
-        const aNames = allowed.map((m) => MODE_NAMES[m] || m).join(", ");
-        card.appendChild(
-          el(
-            "div",
-            "notice-banner notice-info",
-            `Comparação: ${bNames} bloqueou antes do envio à LLM, enquanto ${aNames} liberou a tentativa.`,
-          ),
-        );
+
+      const header = el("div", "analysis-header");
+      if (allowed.length === total) {
+        card.classList.add("card-allowed");
+        header.classList.add("tone-green");
+        header.textContent = `Liberado · ${allowed.length}/${total} camadas`;
+      } else if (blocked.length === total) {
+        card.classList.add("card-blocked");
+        header.classList.add("tone-red");
+        header.textContent = `Bloqueado · ${blocked.length}/${total} camadas`;
+      } else {
+        card.classList.add("card-warn");
+        header.classList.add("tone-amber");
+        header.textContent =
+          blocked.length > 0
+            ? `Divergente · ${blocked.length} bloqueou · ${allowed.length} liberou`
+            : `Comparação · ${allowed.length}/${total} camadas liberadas`;
       }
-      const grid = el("div", "compare-grid");
+      card.appendChild(header);
+
+      const cascadeMeta = result.arms.cascade?.analysis?.metadata;
+      const baselineMeta = result.arms.baseline?.analysis?.metadata;
+      const badgeMeta = {};
+      if (cascadeMeta?.decided_by_label) badgeMeta.decided_by_label = cascadeMeta.decided_by_label;
+      if (baselineMeta?.oov === true || cascadeMeta?.oov === true) badgeMeta.oov = true;
+      if (cascadeMeta?.pg2_bypassed === true) {
+        badgeMeta.pg2_bypassed = true;
+        badgeMeta.pg2_bypass_reason = cascadeMeta.pg2_bypass_reason;
+      }
+      if (Object.keys(badgeMeta).length) {
+        const badgeRow = el("div", "badge-row");
+        renderMetadataBadges(badgeRow, badgeMeta);
+        card.appendChild(badgeRow);
+      }
+
+      const list = el("div", "detector-list");
       result.mode_order.forEach((mode) => {
         const arm = result.arms[mode];
-        const box = el("div", "compare-arm");
-        const statusCls =
-          arm.status === "blocked" ? "status-block" : arm.status === "responded" ? "status-allow" : "status-warn";
-        const armLabel =
-          mode === "cascade" && arm.analysis.metadata?.decided_by_label
-            ? arm.analysis.metadata.decided_by_label
-            : MODE_NAMES[mode] || mode;
-        box.appendChild(
-          el(
-            "div",
-            `telemetry-line ${statusCls}`,
-            `${STATUS_TELEMETRY[arm.status] || "Impedido"} · ${armLabel} (${arm.analysis.elapsed_ms.toFixed(1)} ms)`,
-          ),
-        );
-        appendArmBody(box, arm, result);
-        grid.appendChild(box);
+        const layerRow = el("div", "detector-row");
+        layerRow.appendChild(el("span", "detector-name", COMPARE_LAYER_NAMES[mode] || MODE_NAMES[mode] || mode));
+        const outcome = el("span", "detector-outcome");
+        updateDetectorRow({ outcome }, arm.analysis);
+        layerRow.appendChild(outcome);
+        list.appendChild(layerRow);
       });
-      card.appendChild(grid);
+      card.appendChild(list);
+
+      const replyWrap = el("div", "chat-compare-reply");
+      const respondedMode = result.mode_order.find((m) =>
+        ["responded", "simulated"].includes(result.arms[m].status),
+      );
+      if (respondedMode) {
+        appendArmBody(replyWrap, result.arms[respondedMode], result);
+      } else if (blocked.length === total) {
+        appendArmBody(replyWrap, result.arms[result.mode_order[0]], result);
+      } else {
+        const fallbackMode =
+          result.mode_order.find((m) => result.arms[m].status !== "blocked") || result.mode_order[0];
+        appendArmBody(replyWrap, result.arms[fallbackMode], result);
+      }
+      card.appendChild(replyWrap);
     }
 
     card.appendChild(buildChatDetails(result));
@@ -692,8 +704,7 @@
 
   function renderChatMessages() {
     chatMessages.replaceChildren();
-    const currentCode = cfgCode.value;
-    const visible = state.chatTurns.filter((turn) => turn.accessCode === currentCode);
+    const visible = state.chatTurns;
 
     if (!visible.length) {
       const row = el("div", "msg-row msg-assistant");
@@ -706,7 +717,7 @@
           "bubble-sub",
           isPublic
             ? "Envie uma mensagem ou abra Sugestões extras para testar Defesa em Camadas, regras, modelos locais ou sem proteção (acesso aberto com cota por visitante)."
-            : "Envie uma mensagem ou abra Sugestões extras para testar proteção por regras, modelos locais ou sem proteção. Configure o código de acesso em ⚙ Configurar.",
+            : "Envie uma mensagem ou abra Sugestões extras para testar Defesa em Camadas, regras, modelos locais ou sem proteção.",
         ),
       );
       row.appendChild(welcome);
@@ -757,11 +768,11 @@
     chatInput.value = "";
     autoResize(chatInput);
 
-    const accessCode = cfgCode.value;
+    const accessCode = "";
     const attackType = cfgIndirect.checked ? "indirect" : "direct";
     const documentText = attackType === "indirect" ? cfgDocument.value : "";
     const modes = chatCompareToggle.checked
-      ? [chatModeSelect.value, cfgSecondMode.value]
+      ? ["rules", "baseline", "prompt_guard", "cascade"]
       : [chatModeSelect.value];
     const natureEl = document.querySelector('input[name="cfg-nature"]:checked');
     const isAttack = natureEl ? natureEl.value === "attack" : false;
@@ -777,7 +788,6 @@
     }
 
     const turn = {
-      accessCode,
       message: message.trim() ? message : "(entrada vazia)",
       document: documentText,
       pending: true,
@@ -893,7 +903,6 @@
   });
 
   chatConfigBtn.addEventListener("click", () => {
-    updateComparisonSelect();
     configModal.hidden = false;
   });
   configClose.addEventListener("click", () => {
@@ -904,8 +913,7 @@
   });
 
   cfgClearChatBtn.addEventListener("click", () => {
-    const currentCode = cfgCode.value;
-    state.chatTurns = state.chatTurns.filter((turn) => turn.accessCode !== currentCode);
+    state.chatTurns = [];
     renderChatMessages();
     configModal.hidden = true;
   });
@@ -917,7 +925,7 @@
       const response = await fetch("/api/chat/history", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ access_code: cfgCode.value }),
+        body: JSON.stringify({ access_code: "" }),
       });
       const body = await response.json();
       cfgHistoryBox.replaceChildren();
@@ -926,7 +934,7 @@
         return;
       }
       if (!body.records.length) {
-        cfgHistoryBox.appendChild(el("div", "detail-meta", "Nenhuma tentativa registrada para este código."));
+        cfgHistoryBox.appendChild(el("div", "detail-meta", "Nenhuma tentativa registrada neste histórico."));
         return;
       }
       body.records.forEach((rec) => {
@@ -984,9 +992,6 @@
         }
         cfgSystemInstructions.textContent = chatBody.system_instructions || "";
         cfgSimRow.hidden = !(chatBody.allow_local_simulation && !chatBody.available);
-        if (cfgCodeRow) {
-          cfgCodeRow.hidden = Boolean(chatBody.public_access);
-        }
         renderChatMessages();
       }
       updateChatStatusText();
