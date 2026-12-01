@@ -22,7 +22,9 @@ def test_initial_page_and_health_endpoints() -> None:
     assert "Analisador" in home.text and "Chat" in home.text
     assert "Defesa em Camadas" in home.text
     assert "Sugestões extras" in home.text
-    assert "SIN 323 · IA · UFV — PoC acadêmica (regras ilustrativas, sem garantia de segurança)." in home.text
+    assert "SIN 323 · UFV — PoC acadêmica (sem garantia de segurança)" in home.text
+    assert "analyzer-topbar-toggle" in home.text
+    assert "chat-topbar-toggle" in home.text
     assert "https://github.com/Splinkr/prompt-sentry" in home.text
     assert "cfg-code" not in home.text
     assert "cfg-second-mode" not in home.text

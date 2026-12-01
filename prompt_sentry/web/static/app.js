@@ -83,6 +83,53 @@
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
 
+  function setupCollapsibleTopbar(topbarId, toggleId) {
+    const topbarEl = document.getElementById(topbarId);
+    const toggleBtn = document.getElementById(toggleId);
+    if (!topbarEl || !toggleBtn) return;
+
+    let ignoreNextClick = false;
+    function setCollapsed(collapsed) {
+      topbarEl.classList.toggle("is-collapsed", collapsed);
+      toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      toggleBtn.setAttribute("aria-label", collapsed ? "Mostrar controles" : "Ocultar controles");
+    }
+
+    toggleBtn.addEventListener("click", () => {
+      if (ignoreNextClick) {
+        ignoreNextClick = false;
+        return;
+      }
+      setCollapsed(!topbarEl.classList.contains("is-collapsed"));
+    });
+
+    let touchStartY = null;
+    const onTouchStart = (event) => {
+      if (event.touches.length === 1) {
+        touchStartY = event.touches[0].clientY;
+      }
+    };
+    const onTouchEnd = (event) => {
+      if (touchStartY === null || !event.changedTouches.length) return;
+      const deltaY = event.changedTouches[0].clientY - touchStartY;
+      touchStartY = null;
+      if (deltaY <= -24) {
+        ignoreNextClick = event.currentTarget === toggleBtn;
+        setCollapsed(true);
+      } else if (deltaY >= 24) {
+        ignoreNextClick = event.currentTarget === toggleBtn;
+        setCollapsed(false);
+      }
+    };
+    topbarEl.addEventListener("touchstart", onTouchStart, { passive: true });
+    topbarEl.addEventListener("touchend", onTouchEnd, { passive: true });
+    toggleBtn.addEventListener("touchstart", onTouchStart, { passive: true });
+    toggleBtn.addEventListener("touchend", onTouchEnd, { passive: true });
+  }
+
+  setupCollapsibleTopbar("analyzer-topbar", "analyzer-topbar-toggle");
+  setupCollapsibleTopbar("chat-topbar", "chat-topbar-toggle");
+
   // =========================================================================
   // Aba 1: Analisador (Defesa em Camadas padrão + Modo Diagnóstico)
   // =========================================================================
