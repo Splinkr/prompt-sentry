@@ -410,7 +410,6 @@ def create_app() -> Starlette:
     routes = [
         Route("/", index, methods=["GET"]),
         Route("/health", health, methods=["GET"]),
-        Route("/_stcore/health", health, methods=["GET"]),
         Route("/api/analyzer/examples", analyzer_examples, methods=["GET"]),
         Route("/api/analyze/{detector:str}", analyze_detector, methods=["POST"]),
         Route("/api/chat/state", chat_state, methods=["GET"]),

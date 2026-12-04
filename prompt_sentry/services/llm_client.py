@@ -23,16 +23,6 @@ class LLMClient(Protocol):
     def complete(self, request: "LLMRequest") -> "LLMResponse": ...
 
 
-class UnconfiguredLLMClient:
-    is_real = False
-
-    def generate(self, text: str) -> str:
-        raise LLMUnavailableError("Cliente de LLM não configurado; nenhum texto foi enviado.")
-
-    def complete(self, request: "LLMRequest") -> "LLMResponse":
-        raise LLMUnavailableError("Integração com LLM não configurada; nenhum texto foi enviado.")
-
-
 @dataclass(frozen=True)
 class ChatMessage:
     role: Literal["system", "user"]

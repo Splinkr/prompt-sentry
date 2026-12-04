@@ -568,28 +568,6 @@ body {
   color: #93c5fd;
 }
 
-.compare-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
-
-@media (min-width: 480px) {
-  .compare-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.compare-arm {
-  background: rgba(11, 13, 16, 0.45);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
 .chat-compare-card {
   padding: 0;
   gap: 0;

@@ -93,11 +93,3 @@ class AnalysisPipeline:
                 ProcessingStatus.ERROR, Decision.NOT_PROCESSED,
                 ("Falha no detector selecionado; análise não concluída. Nenhum texto foi enviado.",),
             )
-
-    def compare_all(self, text: str) -> tuple[PipelineResult, ...]:
-        """Executa os três detectores localmente em sequência, isolando falhas individuais."""
-        return (
-            self.process(AnalysisInput(text, ProtectionMode.RULES)),
-            self.process(AnalysisInput(text, ProtectionMode.AI, AIDetector.BASELINE)),
-            self.process(AnalysisInput(text, ProtectionMode.AI, AIDetector.PROMPT_GUARD)),
-        )

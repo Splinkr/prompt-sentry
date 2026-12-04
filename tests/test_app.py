@@ -33,7 +33,6 @@ def test_initial_page_and_health_endpoints() -> None:
     assert home.headers["x-frame-options"] == "DENY"
 
     assert client.get("/health").text == "ok"
-    assert client.get("/_stcore/health").text == "ok"
 
     examples = client.get("/api/analyzer/examples")
     assert examples.status_code == 200

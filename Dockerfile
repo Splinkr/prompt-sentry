@@ -1,4 +1,4 @@
-# Imagem PromptSentry (CPU-only, Linux AMD64 padrão para Docker Desktop Windows e Hetzner Ubuntu 24.04; ARM64 opcional via REQUIREMENTS_FILE).
+# Imagem PromptSentry (CPU-only, Linux AMD64 para Docker local e Railway).
 # Não inclui datasets, pesos de modelos, tokens ou credenciais.
 FROM python:3.12.10-slim-bookworm
 
@@ -63,6 +63,6 @@ EXPOSE 8501
 STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD ["python", "-c", "import os, urllib.request; port = os.environ.get('PORT', '8501'); resp = urllib.request.urlopen(f'http://127.0.0.1:{port}/_stcore/health', timeout=5); body = resp.read().strip(); raise SystemExit(0 if resp.status == 200 and body == b'ok' else 1)"]
+    CMD ["python", "-c", "import os, urllib.request; port = os.environ.get('PORT', '8501'); resp = urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=5); body = resp.read().strip(); raise SystemExit(0 if resp.status == 200 and body == b'ok' else 1)"]
 
 CMD ["sh", "-c", "exec python -m uvicorn app:app --host 0.0.0.0 --port ${PORT:-8501}"]

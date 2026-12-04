@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import sys
-from types import SimpleNamespace
 
 import pytest
 from starlette.testclient import TestClient

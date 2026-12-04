@@ -88,12 +88,8 @@ def _isolate_prod_env(monkeypatch: pytest.MonkeyPatch, overrides: dict[str, str]
             monkeypatch.setenv(key, value)
 
 
-@pytest.mark.parametrize(
-    "requirements_name",
-    ["requirements-prod-linux-amd64.txt", "requirements-prod-linux-arm64.txt"],
-)
-def test_linux_lockfiles_match_phase3_versions(requirements_name: str) -> None:
-    options, linux_pkgs = _parse_pinned_requirements(PROJECT_ROOT / requirements_name)
+def test_linux_lockfile_matches_phase3_versions() -> None:
+    options, linux_pkgs = _parse_pinned_requirements(PROJECT_ROOT / "requirements-prod-linux-amd64.txt")
     _, base_lock = _parse_pinned_requirements(PROJECT_ROOT / "requirements-lock.txt")
     _, ml_lock = _parse_pinned_requirements(PROJECT_ROOT / "requirements-ml-lock.txt")
     combined = {**base_lock, **ml_lock}
@@ -101,23 +97,28 @@ def test_linux_lockfiles_match_phase3_versions(requirements_name: str) -> None:
     assert "--extra-index-url https://download.pytorch.org/whl/cpu" in options
     assert linux_pkgs["torch"] == "2.10.0+cpu"
     assert linux_pkgs["hf-xet"] == "1.8.0"
-    for excluded in ("colorama", "pytest", "datasets", "matplotlib", "aiohttp"):
+    for required in ("starlette", "uvicorn", "scikit-learn", "transformers"):
+        assert required in linux_pkgs
+    for excluded in (
+        "streamlit", "altair", "pydeck", "pandas", "pyarrow", "attrs",
+        "colorama", "pytest", "datasets", "matplotlib", "aiohttp",
+    ):
         assert excluded not in linux_pkgs
 
     shared = set(linux_pkgs) & set(combined)
-    assert len(shared) == 57
+    assert shared == set(linux_pkgs) - {"hf-xet"}
     for pkg in shared:
         assert linux_pkgs[pkg] == combined[pkg], f"Versão divergente em {pkg}: {linux_pkgs[pkg]} != {combined[pkg]}"
 
 
-def test_container_and_proxy_configuration_security() -> None:
+def test_container_configuration_security() -> None:
     dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "FROM python:3.12.10-slim-bookworm" in dockerfile
     assert "ARG REQUIREMENTS_FILE=requirements-prod-linux-amd64.txt" in dockerfile
     assert "libgomp1" in dockerfile and "ca-certificates" in dockerfile
     assert "--only-binary=:all:" in dockerfile and "pip check" in dockerfile
     assert "USER promptsentry" in dockerfile
-    assert "HEALTHCHECK" in dockerfile and "/_stcore/health" in dockerfile
+    assert "HEALTHCHECK" in dockerfile and "/health" in dockerfile and "/_stcore/health" not in dockerfile
     assert "uvicorn" in dockerfile and "STREAMLIT_" not in dockerfile
     assert "${PORT:-8501}" in dockerfile and "models/baseline.joblib" in dockerfile
     assert "HF_HUB_OFFLINE=1" in dockerfile and "TRANSFORMERS_OFFLINE=1" in dockerfile
@@ -139,54 +140,25 @@ def test_container_and_proxy_configuration_security() -> None:
     assert local_app["restart"] == "unless-stopped"
     assert local_app["logging"]["driver"] == "json-file"
     assert local_app["mem_limit"] and local_app["cpus"]
-    assert local_app["healthcheck"]["test"][-1].find("/_stcore/health") != -1
-
-    prod_compose_raw = (PROJECT_ROOT / "deploy/docker-compose.prod.yml").read_text(encoding="utf-8")
-    assert "!reset []" in prod_compose_raw
-    prod_compose = yaml.safe_load(prod_compose_raw.replace("!reset ", ""))
-    prod_app = prod_compose["services"]["promptsentry"]
-    caddy_svc = prod_compose["services"]["caddy"]
-    assert prod_app["expose"] == ["8501"]
-    assert prod_app["networks"] == ["backend"]
-    assert prod_compose["networks"]["backend"]["internal"] is True
-    assert caddy_svc["ports"] == ["80:80", "443:443"]
-    assert caddy_svc["depends_on"]["promptsentry"]["condition"] == "service_healthy"
-    assert caddy_svc["restart"] == "unless-stopped"
-    assert caddy_svc["logging"]["driver"] == "json-file"
-
-    caddyfile = (PROJECT_ROOT / "deploy/caddy/Caddyfile").read_text(encoding="utf-8")
-    assert "{$PROMPT_SENTRY_DOMAIN}" in caddyfile
-    assert "{$PROMPT_SENTRY_ACME_EMAIL}" in caddyfile
-    assert "reverse_proxy promptsentry:8501" in caddyfile
-    assert "Strict-Transport-Security" in caddyfile
-    assert "X-Frame-Options" in caddyfile
-    assert "max_size" in caddyfile
+    assert local_app["healthcheck"]["test"][-1].find("/health") != -1
+    assert "/_stcore/health" not in local_app["healthcheck"]["test"][-1]
 
 
-@pytest.mark.parametrize(
-    ("env_path", "expected_prefix"),
-    [
-        (PROJECT_ROOT / ".env.example", ""),
-        (PROJECT_ROOT / "deploy/.env.prod.example", "/app/"),
-    ],
-)
-def test_env_examples_parse_disabled_and_safe(
-    monkeypatch: pytest.MonkeyPatch, env_path: Path, expected_prefix: str,
-) -> None:
-    values = dotenv_values(env_path)
+def test_env_examples_parse_disabled_and_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    values = dotenv_values(PROJECT_ROOT / ".env.example")
     _isolate_prod_env(monkeypatch, {k: v for k, v in values.items() if v is not None})
 
     settings = get_settings()
     assert settings.model_threshold is None
-    assert settings.baseline_path.as_posix().endswith(f"{expected_prefix}models/baseline.joblib")
-    assert settings.prompt_guard_path.as_posix().endswith(f"{expected_prefix}models/prompt-guard-2-86m")
+    assert settings.baseline_path.as_posix().endswith("models/baseline.joblib")
+    assert settings.prompt_guard_path.as_posix().endswith("models/prompt-guard-2-86m")
 
     lab_settings = get_lab_settings()
     assert not lab_settings.enabled and not lab_settings.profile_approved
     assert not lab_settings.allow_local_simulation
     assert not lab_settings.public_access
     assert lab_settings.unavailable_reason() is not None
-    assert lab_settings.database.as_posix().endswith(f"{expected_prefix}data/lab/lab.sqlite3")
+    assert lab_settings.database.as_posix().endswith("data/lab/lab.sqlite3")
     assert lab_settings.limits == LabLimits(
         visitor_attempts=10, max_calls=100, max_concurrent=2, budget_micros=30_000_000
     )
@@ -383,7 +355,7 @@ def test_production_without_api_credentials_and_no_admin_ui(
     store.initialize()
     code, _ = store.issue_code()
 
-    prod_env = {k: v for k, v in dotenv_values(PROJECT_ROOT / "deploy/.env.prod.example").items() if v is not None}
+    prod_env = {k: v for k, v in dotenv_values(PROJECT_ROOT / ".env.example").items() if v is not None}
     prod_env["PROMPT_SENTRY_BASELINE_PATH"] = str(trained_baseline)
     prod_env["PROMPT_SENTRY_PROMPT_GUARD_PATH"] = str(tmp_path / "absent-pg")
     prod_env["PROMPT_SENTRY_LAB_DATABASE"] = str(db_path)
@@ -414,27 +386,6 @@ def test_production_without_api_credentials_and_no_admin_ui(
     assert chat_res.status_code == 200
     assert chat_res.json()["arms"]["rules"]["status"] == "disabled"
     assert store.status()["calls"] == 0
-
-
-def test_railway_env_and_requirements_lean_without_torch(monkeypatch: pytest.MonkeyPatch) -> None:
-    values = dotenv_values(PROJECT_ROOT / ".env.railway.example")
-    _isolate_prod_env(monkeypatch, {k: v for k, v in values.items() if v is not None})
-
-    settings = get_settings()
-    assert settings.enable_pg2 is False
-    assert settings.baseline_path.as_posix().endswith("models/baseline.joblib")
-
-    lab_settings = get_lab_settings()
-    assert lab_settings.enabled is False
-    assert lab_settings.profile_approved is False
-    assert lab_settings.allow_local_simulation is True
-    assert lab_settings.public_access is True
-
-    _, railway_pkgs = _parse_pinned_requirements(PROJECT_ROOT / "requirements-railway.txt")
-    for excluded in ("torch", "transformers", "streamlit", "pytest", "datasets", "matplotlib"):
-        assert excluded not in railway_pkgs
-    for required in ("starlette", "uvicorn", "scikit-learn", "numpy", "joblib", "httpx", "python-dotenv"):
-        assert required in railway_pkgs
 
 
 def test_railway_toml_and_full_8gb_env(monkeypatch: pytest.MonkeyPatch) -> None:

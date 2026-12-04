@@ -26,8 +26,6 @@ dist
 # Segredos, credenciais e configurações locais
 .env
 .env.*
-deploy/.env*
-.streamlit/secrets.toml
 credentials*.json
 secrets*.json
 *.pem
@@ -39,10 +37,8 @@ secrets*.json
 data/
 models/*
 !models/baseline.joblib
-notebooks/
 tests/
 docs/
-deploy/
 outputs/
 results/
 artifacts/

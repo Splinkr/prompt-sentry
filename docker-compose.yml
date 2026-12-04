@@ -40,7 +40,7 @@ services:
         - CMD
         - python
         - -c
-        - "import urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=5); body = resp.read().strip(); raise SystemExit(0 if resp.status == 200 and body == b'ok' else 1)"
+        - "import urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8501/health', timeout=5); body = resp.read().strip(); raise SystemExit(0 if resp.status == 200 and body == b'ok' else 1)"
       interval: 30s
       timeout: 10s
       retries: 3

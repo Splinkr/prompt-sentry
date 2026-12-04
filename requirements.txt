@@ -1,5 +1,6 @@
 # Dependências diretas do ambiente básico (Python 3.12 / Windows CPU).
-streamlit==1.67.0
+starlette==1.10.0
+uvicorn==0.54.0
 pytest==9.2.0
 scikit-learn==1.9.1
 numpy==2.5.4
