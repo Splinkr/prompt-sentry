@@ -20,7 +20,7 @@ Este guia descreve como publicar o **PromptSentry** completo no **Railway** (pla
 O arquivo [`railway.toml`](../railway.toml) já define `builder = "DOCKERFILE"`, `dockerfilePath = "Dockerfile"`, `healthcheckPath = "/health"` e `healthcheckTimeout = 60`.
 
 > [!IMPORTANT]
-> Se você já havia criado o serviço anteriormente no perfil enxuto (Trial 1 GB), **remova qualquer variável antiga `REQUIREMENTS_FILE=requirements-railway.txt`** (ou `NIXPACKS_*`) no painel **Variables** do Railway. O [`Dockerfile`](../Dockerfile) usa por padrão `requirements-prod-linux-amd64.txt`, que inclui `torch==2.10.0+cpu` e `transformers==4.57.6`.
+> Certifique-se de que não exista nenhuma variável antiga `REQUIREMENTS_FILE` ou `NIXPACKS_*` sobrescrevendo o build no painel **Variables** do Railway. O [`Dockerfile`](../Dockerfile) utiliza `requirements-prod-linux-amd64.txt`, que inclui `torch==2.10.0+cpu` e `transformers==4.57.6`.
 
 ### Volume persistente único em `/data`
 
@@ -113,7 +113,7 @@ python scripts/lab_backup.py --database /data/lab/lab.sqlite3 --output /data/lab
 
 ### Troubleshooting rápido
 
-- **`No module named 'torch'` ou `Prompt Guard` ainda indisponível por dependência ausente:** verifique no painel **Variables** do Railway se existe uma variável antiga `REQUIREMENTS_FILE=requirements-railway.txt` sobrescrevendo o padrão do [`Dockerfile`](../Dockerfile) (`requirements-prod-linux-amd64.txt`). Remova-a e faça **Redeploy**.
+- **`No module named 'torch'` ou `Prompt Guard` ainda indisponível por dependência ausente:** verifique no painel **Variables** do Railway se existe alguma variável antiga `REQUIREMENTS_FILE` sobrescrevendo o padrão do [`Dockerfile`](../Dockerfile) (`requirements-prod-linux-amd64.txt`). Remova-a e faça **Redeploy**.
 - **`PermissionError` ao gravar em `/data`:** confirme `RAILWAY_RUN_UID=0` nas variáveis ou ajuste o dono do diretório via `railway ssh` (`chown -R 1000:1000 /data`).
 - **`401` / `403` no `--download-pg2`:** confirme que a conta do `HF_TOKEN` aceitou os termos e recebeu aprovação em `meta-llama/Llama-Prompt-Guard-2-86M` no Hugging Face.
 - **`Prompt Guard` usando limiar padrão `0.5` em vez do limiar de validação:** opcionalmente, copie `models/prompt-guard-2-86m/prompt_sentry_selection.json` compatível com o snapshot ou mantenha `PROMPT_SENTRY_PG2_OPERATIONAL_THRESHOLD=0.50` para a Cascata.

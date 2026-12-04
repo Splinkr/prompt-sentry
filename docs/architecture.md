@@ -4,20 +4,23 @@
 
 ```mermaid
 flowchart TD
-    UI[Streamlit] --> P[Pipeline: validação]
+    UI[Starlette + Web UI] --> P[Pipeline: validação]
     P --> M{Modo}
     M -->|Sem proteção| N[Libera sem classificação]
     M -->|Regras| R[RulesDetector]
     M -->|IA| A[Baseline ou Prompt Guard]
+    M -->|Cascata| C[CascadeDetector: Regras -> Baseline -> PG2]
     R --> D[Permitir ou bloquear]
     A --> D
+    C --> D
     A -->|Indisponível ou erro| E[Não processado]
     N --> O[Resultado na interface]
     D --> O
     E --> O
 ```
 
-`app.py` captura controles e apresenta resultados. `AnalysisPipeline.process`
+`app.py` expõe a aplicação ASGI (`prompt_sentry.web.server.create_app`) que serve
+a interface mobile-first (`Analisador` e `Chat`) e as rotas JSON. `AnalysisPipeline.process`
 valida e decide. Detectores seguem `Detector.detect(text)` e retornam
 `DetectionResult`. `DetectorUnavailableError` informa indisponibilidade e
 `InvalidInputError` informa entrada inválida. A injeção opcional de detectores
@@ -95,10 +98,9 @@ protege test contra reexecução; interrupções preservam o CSV parcial. A inte
 não importa os módulos de experimentos, adquire dados ou treina modelos.
 
 `LLMClient.complete(LLMRequest)` retorna `LLMResponse` com texto, modelo,
-identificador, término, consumo opcional e latência. `UnconfiguredLLMClient`
-mantém também `generate(text)` por compatibilidade e sempre informa indisponibilidade.
-O pipeline de análise não chama o cliente: `allow` não representa envio ou geração.
-O analisador não persiste entradas; o laboratório abaixo mantém registros separados.
+identificador, término, consumo opcional e latência. O pipeline de análise não
+chama o cliente: `allow` não representa envio ou geração. O analisador não
+persiste entradas; o laboratório abaixo mantém registros separados.
 
 O tempo usa `perf_counter` e inclui validação/detecção e eventual carregamento
 inicial. Não inclui renderização ou LLM. Experimentos devem separar partidas
@@ -106,14 +108,12 @@ frias e inferência com modelo carregado.
 
 ## Validação da Fase 2B
 
-150 testes cobrem regras, estados, CLIs, preparação, configuração, treinamento
-sintético, persistência, métricas e avaliação única. AppTest verifica os três
-modos, resultados do baseline sintético e remoção de resultados ao editar
-controles. Os testes usam destinos isolados para não depender de pesos locais.
-O baseline real foi treinado, avaliado e exercitado adicionalmente via AppTest.
-Na Fase 2B, Prompt Guard ainda estava sem pesos/dependências opcionais. A fase inicial verificou
-HTTP 200 na página e em `/_stcore/health`; nesta fase não foi realizada inspeção
-visual por navegador. Resultados: [plano e execução da avaliação](evaluation_plan.md).
+A validação histórica verificou regras, estados, CLIs, preparação, configuração,
+treinamento sintético, persistência, métricas e avaliação única, além das rotas
+HTTP (`/`, `/health`, `/api/analyze/*`, `/api/chat/*`) via `starlette.testclient.TestClient`.
+Os testes usam destinos isolados para não depender de pesos locais.
+O baseline real foi treinado, avaliado e validado na CLI e na API web.
+Resultados: [plano e execução da avaliação](evaluation_plan.md).
 
 ## Extensão da Fase 3A
 
@@ -143,7 +143,7 @@ em [prompt_guard_evaluation.md](prompt_guard_evaluation.md).
 
 ```mermaid
 flowchart TD
-    UI[Laboratório Streamlit] --> S[LibraryLabService]
+    UI[Interface Web Starlette] --> S[LibraryLabService]
     S --> I[Entrada e cenário fictício validados]
     I --> Q[SQLite: código e cota de tentativa]
     Q --> P[AnalysisPipeline: mesmos textos nos modos selecionados]
@@ -170,15 +170,16 @@ uma resposta e um recibo; um bloqueio nunca recebe a resposta do outro modo.
 `LabSettings` é configuração do servidor, independente de `Settings` dos
 detectores. Credencial tem representação oculta e não integra o protocolo público.
 O cliente usa HTTPX assíncrono internamente com timeout total, exposto por contrato
-síncrono ao serviço Streamlit. API não configurada, falha de detector e erro HTTP
+síncrono ao serviço web. API não configurada, falha de detector e erro HTTP
 são estados diferentes. Respostas são renderizadas como código, sem HTML executável.
 
 O ledger tem política, visitantes, execuções, chamadas e revisões. SQLite/WAL e
-transações imediatas coordenam sessões/processos no mesmo host. Banco ausente não
-é criado pelo app; erro impede envio. UUID e fingerprint impedem reenvio de uma
-execução concluída/interrompida; `session_state` guarda somente controles e último
-resultado, nunca a autoridade sobre limites globais. O histórico persistido não é
-reutilizado como contexto da LLM.
+transações imediatas coordenam sessões/processos no mesmo host. No modo de acesso
+fechado, banco ausente impede envio; no modo de acesso aberto (`PUBLIC_ACCESS=true`),
+o ledger é inicializado sob demanda com cota por IP. UUID e fingerprint impedem
+reenvio de uma execução concluída/interrompida; a interface mantém apenas o
+estado visual da conversa no navegador, nunca a autoridade sobre limites globais.
+O histórico persistido não é reutilizado como contexto da LLM.
 
 As reservas precedem a API; dinheiro usa inteiros em micro-reais. Falhas incertas
 mantêm reserva, sem retries. CLI administra códigos, chave global, exportações e
@@ -186,21 +187,19 @@ revisões. Somente hashes de códigos são persistidos. Documentação operacion
 ASR futura: [llm_lab.md](llm_lab.md). O orçamento é estimado e depende também das
 condições de cobrança do provedor; não existe garantia financeira só pelo ledger.
 
-## Extensão da Fase 4A
+## Extensão da Fase 4 — Defesa em Camadas, Docker AMD64 e Deploy Railway
 
-Para hospedagem futura em Oracle Cloud ARM64 (`linux/arm64`, CPU-only), a aplicação
-roda como processo único não root (`promptsentry`, UID/GID 1000) em imagem
-Debian Bookworm (`python:3.12.10-slim-bookworm`) com dependências fixadas em
-[requirements-prod-linux-arm64.txt](../requirements-prod-linux-arm64.txt) e
-variáveis de execução offline/thread única. O container da aplicação fica restrito
-à rede Docker `backend` com `internal: true` (sem saída direta à internet e sem
-publicação externa da porta 8501), atrás do reverse proxy HTTPS **Caddy** nas
-portas 80/443.
+A versão de entrega consolida a interface mobile-first em **Starlette + Uvicorn**,
+a **Defesa em Camadas (`CascadeDetector`)** com guarda OOV no Baseline e
+*graceful degradation* no Prompt Guard 2 86M, e o empacotamento em container
+**Linux AMD64 CPU-only** (`python:3.12.10-slim-bookworm`, usuário não root
+`promptsentry` UID/GID 1000) com dependências fixadas em
+[requirements-prod-linux-amd64.txt](../requirements-prod-linux-amd64.txt).
 
-Os modelos são montados em modo somente leitura (`/app/models:ro`) e o ledger
-SQLite WAL utiliza montagem de diretório completo (`/app/data/lab`), preservando
-`lab.sqlite3`, `-wal` e `-shm`, sem `tmpfs`. A verificação offline de integridade e
-o backup online consistente (`sqlite3.Connection.backup()`) são fornecidos pelas
-CLIs [verify_deployment.py](../scripts/verify_deployment.py) e
-[lab_backup.py](../scripts/lab_backup.py). Nenhum código de detecção ou contrato
-do ledger foi alterado; detalhes operacionais em [deployment_oracle.md](deployment_oracle.md).
+No Docker local (`docker-compose.yml`) e no deploy completo do Railway
+(`railway.toml`, volume persistente `/data`), os modelos e o ledger SQLite WAL
+ficam fora da imagem base de código e são validados pelas CLIs
+[verify_deployment.py](../scripts/verify_deployment.py),
+[railway_bootstrap.py](../scripts/railway_bootstrap.py) e
+[lab_backup.py](../scripts/lab_backup.py). Detalhes operacionais de publicação
+estão em [deployment_railway.md](deployment_railway.md).

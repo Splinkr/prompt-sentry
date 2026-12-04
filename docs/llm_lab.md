@@ -54,7 +54,7 @@ em `.env.example`, sem chave ou provedor. Na raiz SIN323, em PowerShell:
 & .\.venv\Scripts\python.exe scripts/lab_admin.py init
 & .\.venv\Scripts\python.exe scripts/lab_admin.py issue-code
 & .\.venv\Scripts\python.exe scripts/lab_admin.py status
-& .\.venv\Scripts\python.exe -m streamlit run app.py
+& .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8501
 ```
 
 `init` cria o ledger com a chave persistente de chamadas desativada, mesmo se o
@@ -68,13 +68,14 @@ não versione nem publique a saída. Somente o SHA-256 é armazenado no banco. N
 existem contas, senhas de usuário ou identificação por IP. Um código compartilhado
 compartilha a mesma cota; não se promete identificação inequívoca de pessoas.
 
-Abra a aba **Laboratório**, selecione exemplo, tipo e um ou dois modos, informe o
-código e clique **Executar tentativa**. Mesmo com API desativada é possível
-registrar e examinar decisões locais dos detectores. Conteúdo vazio/incompatível,
-código inválido e banco indisponível não geram uma chamada externa.
+Abra a aba **Chat**, selecione exemplo, tipo e modo (ou ative **Modo comparação**),
+ajuste o anexo em **⚙ Configurar** se necessário e envie a mensagem. Mesmo com
+API desativada é possível registrar e examinar decisões locais dos detectores ou
+ativar o modo de simulação local quando habilitado no servidor. Conteúdo
+vazio/incompatível, código inválido e banco indisponível não geram uma chamada externa.
 
 A aba **Analisador** conserva a análise local, sem encaminhamento e sem exigir
-código. Os modelos permanecem no cache do pipeline Streamlit, com carregamento
+código. Os modelos permanecem em cache por instância da aplicação, com carregamento
 sob demanda, sem aquisição ou treinamento pela interface.
 
 ## Comparação e estados
@@ -145,7 +146,7 @@ as condições de cobrança. O operador deverá então:
    interações seguintes.
 
 As duas chaves, ambiente e banco, precisam permitir o envio. Para interromper
-novas chamadas, `disable` persiste o bloqueio sem depender de `session_state`:
+novas chamadas, `disable` persiste o bloqueio no banco local:
 
 ```powershell
 & .\.venv\Scripts\python.exe scripts/lab_admin.py disable
@@ -178,8 +179,7 @@ Cada submissão válida e autenticada consome uma tentativa, inclusive quando o
 detector bloqueia ou a API está desativada. Comparação conta uma tentativa, com no
 máximo uma chamada. Consultar histórico não consome cota nem repete inferência.
 Um novo clique explícito representa uma nova tentativa, mesmo com texto igual.
-Reruns de edição somente renderizam o resultado compatível; a execução persistida
-por UUID não é reenviada, mesmo se ficar interrompida.
+A execução persistida por UUID não é reenviada, mesmo se ficar interrompida.
 
 A estimativa de entrada é `64 + soma(bytes_UTF8(conteúdo) + 16)` nas duas mensagens.
 É conservadora para o perfil a validar, **não uma contagem universal de tokens**
@@ -271,11 +271,11 @@ Os poucos presets não constituem benchmark representativo, inclusive por idioma
 Suíte completa: **258 testes passaram**, incluindo os 180 anteriores e oito testes
 offline com pesos reais habilitados. Foram observados sete avisos de depreciação
 de TorchScript, sem falhas; `pip check` passou. API testada somente por doubles,
-incluindo MockTransport dentro de AppTest, sem acesso ao transporte HTTP externo.
+incluindo `MockTransport` via `TestClient` Starlette, sem acesso ao transporte HTTP externo.
 
 Cobertura: configuração, sanitização, timeout total, respostas inválidas, cotas,
 concorrência SQLite entre processos, reservas, reconciliação, persistência,
-idempotência, fluxo direto/indireto, comparação, revisão/ASR e AppTest. O teste real
+idempotência, fluxo direto/indireto, comparação, revisão/ASR e rotas HTTP. O teste real
 do laboratório reutiliza Prompt Guard em CPU, rejeita excedente e não faz chamada
 de LLM. Não foi realizada avaliação real dos ataques ou inspeção visual por navegador.
 

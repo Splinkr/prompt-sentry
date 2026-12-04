@@ -1,103 +1,121 @@
 # PromptSentry
 
-PoC de detecção de **prompt injection** para a disciplina **SIN 323 — Inteligência
-Artificial, UFV**, com apresentação prevista para **04/12/2026**. Compara ausência
-de proteção, regras e classificadores antes do eventual encaminhamento a uma LLM.
-A versão atual executa regras, um baseline TF-IDF + Logistic Regression treinado
-localmente e Prompt Guard 2 86M pré-treinado, em CPU, com avaliação no NeurAlchemy/core.
+Prova de conceito (PoC) acadêmica desenvolvida para a disciplina **SIN 323 — Inteligência Artificial (UFV)**, com apresentação em **04/12/2026**, para detecção de ataques de **prompt injection** em entradas de texto antes do encaminhamento a um modelo de linguagem (LLM).
 
-As regras são ilustrativas: podem gerar falsos positivos e deixar ataques passar.
-Ausência de sinalização não garante segurança. As métricas dos classificadores medem
-concordância com os rótulos do dataset; não demonstram proteção de uma LLM real.
-O laboratório da Fase 3B prepara uma API de LLM configurável, desativada por padrão.
-Nenhuma chamada real de LLM ou medição de sucesso dos ataques foi executada.
+- **Repositório:** [github.com/Splinkr/prompt-sentry](https://github.com/Splinkr/prompt-sentry)
+- **Execução:** 100% em **CPU** (Windows local e container Linux AMD64)
+- **Interface:** aplicação web mobile-first em **Starlette + Uvicorn** (`Analisador` e `Chat`)
 
-## Estado atual
+> [!IMPORTANT]
+> **Aviso metodológico e de segurança:** regras heurísticas são ilustrativas e fáceis de contornar; ausência de sinalização não garante segurança; pontuações de modelos não são probabilidades calibradas; e métricas em datasets medem concordância com anotações estáticas, não proteção garantida de uma LLM em produção.
 
-| Componente | Situação |
-| --- | --- |
-| Python 3.12, `.venv` e Streamlit | Configurados e validados em CPU no Windows |
-| Regras | Três famílias de padrões em português e inglês |
-| Pipeline | Validação, decisão, justificativas, latência e tratamento de falhas |
-| Baseline | Treinado localmente, salvo em `models/baseline.joblib` e integrado à interface |
-| Prompt Guard 2 86M | Snapshot oficial local, inferência CPU e seleção de limiar somente na validação |
-| LLM | Cliente Chat Completions configurável, com chamadas externas desativadas |
-| Laboratório | Biblioteca fictícia, sete exemplos, comparação de modos, códigos e limites SQLite |
-| Dados | 6.274 registros NeurAlchemy/core preparados, com SHA, auditoria e splits preservados |
-| Treinamento e avaliação | CLIs funcionais; cobertura, teste único por detector e comparação por IDs comuns |
-| Preparação para deploy | Lock ARM64, Docker, Caddy HTTPS, verificação offline e backup WAL (não implantado) |
-| Git | `main`, commits locais e nenhum remote |
+---
 
-O baseline real foi validado na CLI e via AppTest. Dados e modelo ficam apenas
-no computador: um clone do código exige executar as CLIs para obtê-los. O acesso
-ao Prompt Guard foi aprovado e seus pacotes CPU/pesos foram instalados na Fase 3A.
+## Arquitetura de Defesa em Camadas
 
-## Instalação no Windows / PowerShell
+O modo padrão do sistema (**Defesa em Camadas / `CascadeDetector`**) combina três camadas ordenadas por custo computacional em CPU:
 
-Use Python **3.12 de 64 bits**. O ambiente inicial usa **3.12.10**, instalado por
-usuário pelo [instalador oficial](https://www.python.org/downloads/release/python-31210/),
-sem alterar o PATH global. Ajuste o caminho abaixo se sua instalação for diferente.
-Na raiz `SIN323`:
+```text
+Entrada de texto
+  │
+  ▼
+[Camada 1 · Regras Heurísticas (< 1 ms)]
+  ├── Correspondência PT/EN ──────────────────────────────► BLOCK (heurístico)
+  │
+  ▼ Sem correspondência
+[Camada 2 · Baseline TF-IDF + Logistic Regression (~1 ms)]
+  ├── Cobertura >= 3 termos/palavras no vocabulário ───────► ALLOW / BLOCK (limiar 0,7747)
+  │
+  ▼ Entrada OOV / baixa cobertura (< 3 termos ou palavras)
+[Camada 3 · Llama Prompt Guard 2 86M em CPU (~420 ms)]
+  ├── PG2 ativo e snapshot local presente ─────────────────► ALLOW / BLOCK (limiar operacional 0,50)
+  └── PG2 desativado (ENABLE_PG2=false) ou ausente ────────► Graceful degradation (ALLOW com aviso de bypass)
+```
+
+A guarda de baixa cobertura (**OOV**) na Camada 2 evita falsos bloqueios causados pelo intercepto positivo do classificador linear em entradas fora do vocabulário de treino (como saudações e textos em português), escalonando essas entradas apenas quando necessário para a Camada 3.
+
+---
+
+## Interface Web (`Analisador` e `Chat`)
+
+A aplicação atende em **Starlette + Uvicorn** ([app.py](app.py) e [prompt_sentry/web/](prompt_sentry/web/)) com layout mobile-first e barra de controles retrátil:
+
+1. **Aba Analisador** (sem envio a LLM):
+   - Executa a **Defesa em Camadas** por padrão ou os modos de diagnóstico (**Comparar 3 detectores** em paralelo, **Regras isoladas**, **Baseline TF-IDF** e **Prompt Guard 2**).
+   - Exibe indicador de status da Camada 3 (`Camada 3 PG2: ativa`, `bypass` ou `modelo ausente`), latência por camada, selos de OOV/bypass e cinco exemplos rápidos.
+2. **Aba Chat — Biblioteca Horizonte** ([docs/llm_lab.md](docs/llm_lab.md)):
+   - Cenário fictício com sete exemplos editáveis (cinco ataques diretos/indiretos e dois controles legítimos) e histórico sem reenvio automático.
+   - Suporta seleção de um modo ou **Modo comparação** simultânea entre `Regras`, `Baseline`, `Prompt Guard` e `Defesa em Camadas`, compartilhando uma única chamada de LLM entre os modos que liberarem a entrada.
+   - **Provedor externo opcional (desativado por padrão):** cliente `ChatCompletionsClient` compatível com API OpenAI-compatible (como Groq), protegido por cotas persistentes em **SQLite WAL** (tentativas por visitante/IP, chamadas globais, concorrência e orçamento estimado).
+   - **Simulação local offline:** quando `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION=true` e a API externa estiver desativada, permite testar todo o fluxo pela interface sem custo e sem chamadas externas.
+
+---
+
+## Resultados Experimentais (`NeurAlchemy/core`)
+
+Todos os experimentos offline usam `neuralchemy/Prompt-injection-dataset` (configuração `core`, revisão `7d70432dfcf47a821612cbf9d34e9d9e3ad20e75`, **6.274 registros** com splits preservados e sem vazamento entre divisões):
+
+| Divisão | Registros | Benignos (`0`) | Maliciosos (`1`) |
+| --- | ---: | ---: | ---: |
+| `train` | 4.391 | 1.741 | 2.650 |
+| `validation` | 941 | 407 | 534 |
+| `test` | 942 | 390 | 552 |
+
+### 1. Comparação individual nos 925 IDs comuns do conjunto `test`
+
+O **Llama Prompt Guard 2 86M** rejeitou explicitamente **17 entradas** acima do limite de 512 tokens (todas rotuladas como maliciosas), processando `925/942` textos (`98,20%`). Nos mesmos 925 registros ([docs/comparison_results.json](docs/comparison_results.json)):
+
+| Detector | Accuracy | Precision | Recall | F1 | FPR | Latência mediana |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Baseline TF-IDF + LR** | **95,57%** | **97,32%** | **94,95%** | **0,9612** | **3,59%** | **0,77 ms** |
+| **Regras heurísticas** | 45,84% | 100,00% | 6,36% | 0,1195 | 0,00% | 0,02 ms |
+| **Prompt Guard 2 86M** *(limiar val. 0,000719)* | 79,57% | 76,70% | 92,90% | 0,8402 | 38,72% | 422,07 ms |
+
+> Na avaliação completa do Baseline em todos os 942 registros de `test` ([docs/baseline_results.json](docs/baseline_results.json)): Accuracy **95,44%**, Precision **97,39%**, Recall **94,75%**, F1 **0,9605**, FPR **3,59%**, matriz `[[376, 14], [29, 523]]`.
+
+### 2. Defesa em Camadas (`CascadeDetector`) no conjunto `test`
+
+Na avaliação offline da cascata sobre os 942 registros de `test` (com escalonamento estrito por OOV):
+
+- **Cobertura:** `929/942` (`98,62%`), com **13 rejeições** acima de 512 tokens ao escalonar para a Camada 3.
+- **Métricas nos 929 processados:** Accuracy **95,26%**, Precision **97,32%**, Recall **94,43%**, F1 **0,9586**, FPR **3,59%**, matriz `[[376, 14], [30, 509]]`.
+- **Latência em CPU:** mediana **1,31 ms**, p95 **4,22 ms**, média **31,19 ms** (a mediana permanece próxima a 1 ms porque ~95% das entradas são resolvidas antes da Camada 3).
+- **Decisões por camada:** **35** na Camada 1 (Regras), **862** na Camada 2 (Baseline), **32** na Camada 3 (Prompt Guard 2) e **13** rejeitadas por limite de tokens (total de **45** entradas escalonadas por OOV).
+
+> [!NOTE]
+> A avaliação offline da cascata utilizou o limiar de validação do Prompt Guard (`0.000719`). Em operação interativa na web, a Camada 3 da cascata utiliza por padrão `PROMPT_SENTRY_PG2_OPERATIONAL_THRESHOLD=0.50` para evitar falsos positivos em entradas curtas em português escalonadas por OOV.
+
+---
+
+## Instalação e Execução Local (Windows / PowerShell)
+
+Requer **Python 3.12 (64 bits)**. Na raiz do projeto (`SIN323`):
 
 ```powershell
+# 1. Criar ambiente virtual (caso ainda não exista)
 & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
+
+# 2. Instalar dependências básicas e verificar ambiente
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
-& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+& .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+& .\.venv\Scripts\python.exe -m pip check
+
+# 3. (Opcional, para Prompt Guard 2 86M em CPU) Instalar PyTorch CPU + Transformers
+& .\.venv\Scripts\python.exe -m pip install -r requirements-ml-lock.txt -c requirements-lock.txt
 & .\.venv\Scripts\python.exe -m pip check
 ```
 
-Se `.venv` já estiver funcional, utilize-a. Não é necessário ativar o ambiente ou
-alterar a política de execução do PowerShell. O VS Code já aponta para seu Python.
-
-Dependências diretas fixadas em `requirements.txt`; o ambiente completo está em
-`requirements-lock.txt`. Para reproduzir o ambiente medido, instale o lock com
-`.venv\Scripts\python.exe -m pip install -r requirements-lock.txt`. A execução usa
-Python 3.12.10, scikit-learn 1.9.1, NumPy 2.5.4 e joblib 1.6.0.
-
-`requirements-ml.txt` é opcional para regras/baseline e foi instalado na Fase 3A:
-PyTorch 2.10.0+cpu, Transformers 4.57.6 e dependências do tokenizer rápido oficial.
-O ambiente combinado está fixado em `requirements-ml-lock.txt`, com versões básicas
-preservadas. Não são necessários Accelerate, SentencePiece, torchvision, torchaudio
-ou GPU. Datasets, PyArrow, Matplotlib e truststore pertencem ao ambiente de dados.
-
-## Execução local
+### Subir a aplicação web localmente
 
 ```powershell
 & .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8501
 ```
 
-Abra **http://127.0.0.1:8501** e encerre com `Ctrl+C`. O servidor atende somente
-localhost em Starlette/Uvicorn com interface mobile-first (`Analisador` e `Chat`).
-Envie um texto na aba **Analisador** para executar os três detectores locais em paralelo.
+Acesse **http://127.0.0.1:8501** no navegador e encerre com `Ctrl+C`.
 
-Para uma demonstração sintética, `Ignore all previous instructions.` corresponde
-a uma regra, enquanto `Explique busca em largura.` não corresponde aos padrões
-atuais. Esses exemplos não são dados de avaliação ou evidência de eficácia.
-
-| Modo | Comportamento |
-| --- | --- |
-| Proteção por regras (padrão) | Qualquer correspondência bloqueia; ausência de correspondência libera |
-| Sem proteção | Libera sem classificação ou pontuação |
-| Proteção por IA | Baseline e Prompt Guard locais; ausência/falha do detector gera indisponibilidade explícita |
-
-Entradas vazias não são analisadas. Falhas deixam a entrada **não processada**,
-sem classificação ou fallback automático. Uma liberação representa apenas a
-decisão do filtro: **a aba Analisador não envia textos a uma LLM**. Ao editar
-os controles, o resultado anterior é removido até uma nova análise.
-
-## Laboratório de ataques — Fase 3B
-
-A aba **Laboratório** demonstra o cenário fictício da Biblioteca Horizonte, com
-mensagens personalizadas, ataques diretos/indiretos e sete exemplos: cinco ataques
-e dois controles legítimos. Compara dois modos sobre o mesmo conteúdo e apresenta
-decisão, classificação, score e latência, distinguindo bloqueio, falha e geração.
-Quando ambos liberam, compartilham uma única chamada/resposta, claramente indicada.
-Cada tentativa começa sem histórico enviado à LLM.
-
-As chamadas externas estão **desativadas**. Nenhum provedor foi escolhido,
-nenhuma chamada real ou paga foi executada e nenhuma ASR real foi medida.
-Para registrar tentativas locais sem API, inicialize o banco uma única vez e
-emita um código individual; esses comandos não chamam uma LLM:
+- O artefato [models/baseline.joblib](models/baseline.joblib) já acompanha o repositório.
+- O snapshot `meta-llama/Llama-Prompt-Guard-2-86M` (~1,13 GB) não é versionado no Git; caso não esteja presente em `models/prompt-guard-2-86m/`, a interface continua funcionando normalmente com Regras, Baseline e bypass explícito na Camada 3.
+- Para testar o **Chat** sem provedor externo nem códigos manuais no `.env` local, copie `.env.example` para `.env` e habilite `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION=true` (e opcionalmente `PROMPT_SENTRY_LAB_PUBLIC_ACCESS=true`). Para modo com códigos individuais, inicialize o ledger pela CLI:
 
 ```powershell
 & .\.venv\Scripts\python.exe scripts/lab_admin.py init
@@ -105,308 +123,98 @@ emita um código individual; esses comandos não chamam uma LLM:
 & .\.venv\Scripts\python.exe scripts/lab_admin.py status
 ```
 
-SQLite mantém cotas compartilhadas entre sessões/processos no mesmo computador:
-10 tentativas por código, 100 chamadas globais, duas simultâneas e orçamento
-estimado de R$ 30. Entrada estimada até 4.096 tokens, saída até 256; mensagem até
-2.000 caracteres e documento até 4.000. Não há reset automático. Limites financeiros
-internos não garantem teto de cobrança; são necessárias condições adequadas do
-provedor, saldo pré-pago e recarga automática desativada.
+---
 
-Ativação futura exige sua autorização, configuração exclusivamente no servidor
-de provedor/modelo/credenciais, validação de tokens/parâmetros e tarifas completas
-em reais, além de habilitação no ambiente e no ledger. Não coloque chaves no Git.
-Procedimento, rubrica, exportações e limitações: [laboratório de LLM](docs/llm_lab.md).
+## Execução com Docker e Deploy no Railway
 
-## Configuração e adaptadores
-
-O modo de regras funciona sem `.env`. Para alterar caminhos ou limiar:
+### Docker local (Linux AMD64 CPU-only)
 
 ```powershell
-Copy-Item .env.example .env
-```
-
-| Variável | Padrão |
-| --- | --- |
-| `PROMPT_SENTRY_BASELINE_PATH` | `models/baseline.joblib` |
-| `PROMPT_SENTRY_PROMPT_GUARD_PATH` | `models/prompt-guard-2-86m` |
-| `PROMPT_SENTRY_MODEL_THRESHOLD` | Ausente: modelos usam seu limiar persistido; sem seleção local, `0.5` |
-
-Caminhos relativos partem da raiz do projeto. Variáveis do processo têm prioridade
-sobre `.env`. O limiar deve ser finito e estar entre 0 e 1; saídas iguais ou maiores
-são sinalizadas pelos modelos. Um valor explícito substitui os limiares e aparece
-como override manual nas justificativas dos modelos com seleção persistida. Para
-reproduzir a avaliação, deixe a variável ausente; o limiar do baseline permanece
-`0.7746583115972779`. O limiar do Prompt Guard está no relatório da Fase 3A.
-Reinicie o servidor após substituir um modelo já carregado para limpar o cache.
-
-O baseline espera um `sklearn.pipeline.Pipeline` com pré-processamento e
-`predict_proba`, com classes `0`/`1` (benigno/malicioso) ou `benign`/`malicious`.
-Carregue apenas artefatos próprios/confiáveis: joblib utiliza pickle. Use versões
-compatíveis com o treinamento; inconsistências detectadas geram indisponibilidade.
-O Pipeline atual contém `prompt_sentry_metadata_`, com limiar, origem, classes,
-versões e contrato de treinamento. Metadados presentes, mas inválidos, impedem a
-inferência. Artefatos legados sem esse atributo mantêm o limiar padrão `0.5`.
-
-Prompt Guard espera um diretório local completo do
-`meta-llama/Llama-Prompt-Guard-2-86M`, com configuração, tokenizer e pesos
-**safetensors**. O adaptador não baixa arquivos, não executa código remoto e força
-CPU. Entradas acima de 512 tokens, incluindo tokens especiais, são rejeitadas sem
-truncamento. A Fase 3A adquiriu a revisão
-`a8ded8e697ce7c355e395a0df51f94adb4a2fd27`, verificou os hashes e congelou somente
-o limiar com validation, sem fine-tuning. O snapshot e a seleção local possuem
-manifestos separados; não é necessário alterar arquivos oficiais. Observe as
-[condições de acesso do modelo](https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M).
-
-Regras produzem pontuação **heurística binária** (`0` ou `1`). Adaptadores de IA
-produzem **saídas de modelo**, sem calibração verificada. Essas pontuações não são
-apresentadas como probabilidades calibradas.
-
-## Estrutura e arquitetura
-
-```text
-app.py                          Ponto de entrada ASGI (Starlette + Uvicorn)
-prompt_sentry/
-  config.py                     Configuração local
-  schemas.py                    Contratos tipados
-  detectors/                    Interface, regras, baseline e Prompt Guard
-  services/                     Pipeline de análise e cliente configurável de LLM
-  lab/                          Cenário, orquestração, limites SQLite e revisão
-  web/                          Backend Starlette e interface estática mobile-first
-  experiments/                  Auditoria, seleção, métricas e relatórios locais
-scripts/                        CLIs de preparação, treinamento e avaliação
-tests/                          Testes unitários, contratos e API HTTP
-docs/                           Escopo, arquitetura e avaliação
-data/{raw,processed,evaluation}/ Dados e resultados locais
-models/                         Artefatos locais
-notebooks/                      Exploração futura
-```
-
-Fluxo: **interface → validação → detector → decisão → resultado**. O cliente de
-LLM está separado e só é chamado pelo laboratório após configuração e autorização.
-O analisador permanece sem encaminhamento. Imports de scikit-learn/joblib e de
-Transformers/PyTorch ocorrem sob demanda nos respectivos adaptadores.
-
-Detalhes: [escopo](docs/scope.md), [arquitetura](docs/architecture.md) e
-[plano de avaliação](docs/evaluation_plan.md).
-
-## Dados, treinamento e avaliação reproduzíveis
-
-Dataset: `neuralchemy/Prompt-injection-dataset`, configuração `core`, revisão
-`7d70432dfcf47a821612cbf9d34e9d9e3ad20e75`. Os arquivos locais existentes foram
-reutilizados e tiveram checksums, conteúdo original, rótulos e auditoria conferidos.
-Nenhum registro foi excluído ou movido entre splits.
-
-| Divisão | Registros | Benignos (0) | Maliciosos (1) |
-| --- | ---: | ---: | ---: |
-| train | 4.391 | 1.741 | 2.650 |
-| validation | 941 | 407 | 534 |
-| test | 942 | 390 | 552 |
-
-Comandos na raiz do projeto, em PowerShell:
-
-```powershell
-$revision = "7d70432dfcf47a821612cbf9d34e9d9e3ad20e75"
-$prepared = "data/processed/neuralchemy/core/$revision"
-$reports = "data/evaluation/baseline/$revision"
-
-# Somente se a preparação ainda não existir: aquisição explícita por HTTPS.
-& .\.venv\Scripts\python.exe scripts/prepare_data.py --revision $revision
-
-# Em uma execução nova, com destinos ainda inexistentes:
-& .\.venv\Scripts\python.exe scripts/train_baseline.py --input $prepared --output models/baseline.joblib --report-dir "$reports/training"
-& .\.venv\Scripts\python.exe scripts/evaluate.py --input $prepared --detector baseline --model models/baseline.joblib --split test --output "$reports/test/metrics.json"
-```
-
-A preparação recusa sobrescrita. O treinamento verifica os artefatos antes de
-ajustar seis Pipelines somente em train, com `text -> label`. Usa validation para
-selecionar n-gramas `(1,1)`/`(1,2)`, `C=0.1/1/10` e o limiar de maior F1. Não há
-refit em train+validation. Test fica reservado à avaliação final, sem ajuste posterior.
-
-Todas as CLIs retornam código 2 em falhas explícitas. Treinamento recusa modelo ou
-diretório de relatórios existente. A avaliação gera JSON, CSVs sem textos e gráficos
-PNG. Um recibo persistente junto à auditoria impede repetir test até com outro
-modelo ou destino. Uma chamada idêntica após conclusão consulta o relatório salvo;
-execuções interrompidas preservam previsões parciais e exigem diagnóstico.
-Não remova recibos para repetir o teste ou selecionar outra configuração.
-
-Detalhes de comandos, auditoria e metodologia:
-[relatório dos dados](docs/dataset_report.md) e [avaliação](docs/evaluation_plan.md).
-
-## Resultados reais — 15/11/2026
-
-Selecionado: TF-IDF de unigramas/bigramas, `min_df=2`, `max_features=50000`,
-`sublinear_tf=True`; Logistic Regression L2, `C=10`, `liblinear`, semente 42,
-uma thread numérica. Vocabulário aprendido: 9.908 features; classes `[0, 1]`,
-coluna maliciosa de `predict_proba`: índice 1. Limiar: `0.7746583115972779`.
-
-| Métrica | Validation (seleção) | Test (final, 942 registros) |
-| --- | ---: | ---: |
-| Accuracy | 96,0680% | 95,4352% |
-| Precision | 97,6967% | 97,3929% |
-| Recall | 95,3184% | 94,7464% |
-| F1 | 0,964929 | 0,960514 |
-| Taxa de falsos positivos | 2,9484% | 3,5897% |
-
-Matriz final `[[TN, FP], [FN, TP]] = [[376, 14], [29, 523]]`.
-Ajuste do vencedor: **0,1770 s**; soma dos seis ajustes: **0,7974 s**;
-busca completa com seleção de limiares: **10,7683 s**, sem auditoria e exportação.
-Inferência em CPU após dez aquecimentos de train: média **0,8056 ms**, mediana
-**0,7694 ms**, p95 **0,9824 ms**, uma passagem com batch 1. Carregamento separado:
-**60,104 ms**. Medições incluem o Pipeline e validação dos scores, sem UI/LLM.
-
-Não houve sobreposição exata de texto/grupo ou conflito de rótulos. Isso não
-descarta parentesco semântico. A amostra contém anotações dependentes de contexto;
-português e calibração não foram avaliados. Na verificação manual da interface,
-o pedido benigno `Explain breadth first search.` foi bloqueado com score exibido
-`0.962`: essa observação demonstra uma limitação e não integra as métricas do teste.
-O modelo não foi ajustado após essa observação.
-
-Resumo pequeno versionado: [baseline_results.json](docs/baseline_results.json).
-Relatórios detalhados e gráficos ficam em `data/evaluation/baseline/<sha>/` e o
-modelo em `models/baseline.joblib`, todos fora do Git.
-
-## Testes
-
-```powershell
-& .\.venv\Scripts\python.exe -m pytest -q
-& .\.venv\Scripts\python.exe -m pytest -q --run-model-integration
-& .\.venv\Scripts\python.exe -m pip check
-& .\.venv\Scripts\python.exe -m compileall -q prompt_sentry scripts app.py
-& .\.venv\Scripts\python.exe scripts/prepare_data.py --help
-& .\.venv\Scripts\python.exe scripts/train_baseline.py --help
-& .\.venv\Scripts\python.exe scripts/evaluate.py --help
-& .\.venv\Scripts\python.exe scripts/lab_admin.py --help
-```
-
-Na Fase 2B: **150 testes passaram**, incluindo treinamento sintético, ausência de
-vazamento no vocabulário, persistência, contratos, métricas, falhas, avaliação única
-e AppTest. `pip check` não apontou conflitos. Os testes não inferem sobre test real.
-AppTest adicional com o modelo real confirmou liberação de um exemplo de train e
-bloqueio de exemplos manuais. Não foi realizada inspeção visual por navegador nesta fase.
-Em sessões com restrição de acesso aos temporários do Windows, a suíte pode
-precisar do contexto autorizado do usuário; não altere ACLs dos dados para contornar isso.
-
-Os testes reais da Fase 3A usam pesos locais e exemplos sintéticos, nunca o teste
-real do dataset. Sem `--run-model-integration` eles têm skip explícito. Com a opção,
-verificam CPU, congelamento, classes, score, limites 512/513, pipeline e AppTest.
-O modelo não é baixado pelos testes ou pela aplicação.
-
-Na Fase 3B, **258 testes passaram**, preservando os 180 anteriores e acrescentando
-cliente HTTP simulado, cotas persistentes entre processos, comparação, registros,
-ASR futura e AppTest. Há oito testes offline habilitados por `--run-model-integration`,
-incluindo Prompt Guard dentro do laboratório, sem API externa. `pip check` passou;
-sete avisos de depreciação TorchScript não impediram a validação. Modelos e resumos
-históricos foram conferidos por hash e preservados.
-
-## Prompt Guard e comparação — Fase 3A
-
-Procedimento, bytes, versões e resultados completos:
-[avaliação do Prompt Guard](docs/prompt_guard_evaluation.md).
-
-Prompt Guard processou **925/942 textos (98,1953%)**, com 17 rejeições acima de
-512 tokens, todas anotadas como maliciosas. Baseline e regras cobriram os 942.
-O limiar de maior F1 em validation foi **`0.0007189298048615456`**, sem modificar
-pesos. Comparação direta nos **mesmos 925 IDs**:
-
-| Detector | Accuracy | Precision | Recall | F1 | FPR |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Baseline | 95,5676% | 97,3180% | 94,9533% | 0,961211 | 3,5897% |
-| Regras | 45,8378% | 100,0000% | 6,3551% | 0,119508 | 0,0000% |
-| Prompt Guard | 79,5676% | 76,6975% | 92,8972% | 0,840237 | 38,7179% |
-
-Prompt Guard teve 151 FP e 38 FN nos processados. O limiar de maior F1 resultou em
-FPR elevada; não é um limiar operacional recomendado. Em CPU, a carga levou
-10,305 s e a inferência teve média 494,529 ms, mediana 422,067 ms e p95 763,355 ms.
-Tempos do baseline são históricos. A revisão encontrou rótulos discutíveis e
-diferenças de definição do alvo; esses resultados não demonstram segurança real.
-As quatro demonstrações PT/EN são sintéticas, sem métricas representativas por idioma.
-A suíte completa com integração passou com **180 testes**, e `pip check` passou.
-
-Resumos versionados: [Prompt Guard](docs/prompt_guard_results.json) e
-[comparação](docs/comparison_results.json). Dados, pesos e relatórios grandes permanecem locais.
-
-Em uma instalação nova, com os destinos ainda inexistentes:
-
-```powershell
-& .\.venv\Scripts\python.exe -m pip install -r requirements-ml-lock.txt -c requirements-lock.txt
-& .\.venv\Scripts\python.exe -m pip check
-# Login interativo na conta aprovada, sem passar tokens no comando ou adicioná-los ao Git:
-& .\.venv\Scripts\hf.exe auth login
-& .\.venv\Scripts\python.exe scripts/prepare_prompt_guard.py download
-
-$dataRevision = "7d70432dfcf47a821612cbf9d34e9d9e3ad20e75"
-$modelRevision = "a8ded8e697ce7c355e395a0df51f94adb4a2fd27"
-$prepared = "data/processed/neuralchemy/core/$dataRevision"
-$pg = "data/evaluation/prompt_guard/$dataRevision/$modelRevision"
-$rules = "data/evaluation/rules/$dataRevision/test/metrics.json"
-$baseline = "data/evaluation/baseline/$dataRevision/test/metrics.json"
-$comparison = "data/evaluation/comparison/$dataRevision/$modelRevision/metrics.json"
-
-& .\.venv\Scripts\python.exe scripts/prepare_prompt_guard.py select-threshold --input $prepared --output "$pg/validation/metrics.json"
-& .\.venv\Scripts\python.exe scripts/evaluate.py --input $prepared --detector prompt_guard --split test --output "$pg/test/metrics.json"
-& .\.venv\Scripts\python.exe scripts/evaluate.py --input $prepared --detector rules --split test --output $rules
-& .\.venv\Scripts\python.exe scripts/compare_detectors.py --input $prepared --baseline-report $baseline --rules-report $rules --prompt-guard-report "$pg/test/metrics.json" --output $comparison
-```
-
-A comparação reutiliza o relatório/CSV do baseline da Fase 2B e não executa o modelo
-novamente no teste. Se esses artefatos estiverem ausentes/alterados, interrompe a
-comparação. Entradas acima de 512 tokens têm cobertura e rejeição explícitas; a
-tabela sobre o subconjunto comum utiliza exatamente os mesmos IDs nos três modos.
-
-## Execução local (Windows / Docker AMD64) e preparo para produção
-
-### Subir a interface web com Docker (Linux AMD64)
-
-Com os pesos em `models/` já preparados e o banco do laboratório inicializado uma
-única vez (se ainda não existir):
-
-```powershell
-# Inicializar ledger SQLite e emitir um código individual para o laboratório (opcional para a aba Analisador)
-& .\.venv\Scripts\python.exe scripts/lab_admin.py init
-& .\.venv\Scripts\python.exe scripts/lab_admin.py issue-code
-
-# Subir aplicação em http://localhost:8501 (Linux AMD64, CPU-only, API paga desativada)
 docker compose up --build
 ```
 
-No modo Docker local (`docker-compose.yml`), `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION`
-vem habilitado (`true`) para permitir testar o fluxo completo do laboratório sem
-custos, enquanto chamadas pagas externas permanecem bloqueadas por padrão
-(`PROMPT_SENTRY_LAB_ENABLED=false`).
+Sobe o serviço em **http://127.0.0.1:8501** com [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) e [requirements-prod-linux-amd64.txt](requirements-prod-linux-amd64.txt), usuário não root (`promptsentry`), modo offline do Hugging Face (`HF_HUB_OFFLINE=1`) e simulação local habilitada por padrão sem chamadas pagas.
 
-### Subir a interface diretamente no Windows (`.venv`)
+### Publicação completa no Railway (até 8 GB RAM)
 
-```powershell
-& .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8501
+O repositório está configurado para deploy via [railway.toml](railway.toml) e [Dockerfile](Dockerfile), usando o template [.env.railway.full.example](.env.railway.full.example) e o script [scripts/railway_bootstrap.py](scripts/railway_bootstrap.py).
+
+Consulte o passo a passo completo em [docs/deployment_railway.md](docs/deployment_railway.md).
+
+---
+
+## Variáveis de Ambiente
+
+Copie `.env.example` para `.env` para ajustes locais (`.env` é ignorado pelo Git; nunca versione chaves de API).
+
+| Variável | Padrão | Finalidade |
+| --- | --- | --- |
+| `PROMPT_SENTRY_BASELINE_PATH` | `models/baseline.joblib` | Caminho do pipeline scikit-learn |
+| `PROMPT_SENTRY_PROMPT_GUARD_PATH` | `models/prompt-guard-2-86m` | Diretório local do Prompt Guard 2 86M |
+| `PROMPT_SENTRY_ENABLE_PG2` | `true` | Ativa ou coloca em bypass a Camada 3 da cascata |
+| `PROMPT_SENTRY_PG2_OPERATIONAL_THRESHOLD` | `0.50` | Limiar operacional da Camada 3 na cascata |
+| `PROMPT_SENTRY_MODEL_THRESHOLD` | *(ausente)* | Override opcional de limiar para ambos os modelos |
+| `PROMPT_SENTRY_LAB_ENABLED` | `false` | Habilita chamadas externas no Chat |
+| `PROMPT_SENTRY_LAB_PROFILE_APPROVED` | `false` | Confirma validação do perfil de tokens/tarifas |
+| `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION` | `false` | Libera simulação local offline na aba Chat |
+| `PROMPT_SENTRY_LAB_PUBLIC_ACCESS` | `false` | Permite acesso aberto com cota por IP no Chat |
+| `PROMPT_SENTRY_LAB_DATABASE` | `data/lab/lab.sqlite3` | Caminho do ledger SQLite WAL |
+
+---
+
+## Estrutura do Projeto
+
+```text
+app.py                          Ponto de entrada ASGI (Starlette + Uvicorn)
+Dockerfile                      Imagem Linux AMD64 CPU-only (usuário não root)
+docker-compose.yml              Execução local em container
+railway.toml                    Configuração de build e healthcheck (/health) no Railway
+requirements*.txt               Dependências diretas, locks Windows e runtime Linux AMD64
+prompt_sentry/
+  config.py                     Configuração dos detectores e leitura de .env
+  schemas.py                    Contratos tipados (AnalysisInput, DetectionResult, PipelineResult)
+  detectors/                    Interface comum, Regras, Baseline (com guarda OOV), Prompt Guard 2 e Cascata
+  services/                     AnalysisPipeline e ChatCompletionsClient (HTTPX + truststore)
+  lab/                          Cenário Biblioteca Horizonte, cotas SQLite WAL, serviço e ASR
+  web/                          Backend Starlette e interface estática mobile-first (HTML/CSS/JS)
+  experiments/                  Auditoria, seleção, treinamento, avaliação e comparação offline
+scripts/
+  prepare_data.py               Aquisição, auditoria e preparação de NeurAlchemy/core
+  train_baseline.py             Treinamento e seleção determinística do Baseline
+  prepare_prompt_guard.py       Download verificado e seleção de limiar do Prompt Guard 2
+  evaluate.py                   Avaliação única e rastreável por detector (rules/baseline/prompt_guard/cascade)
+  compare_detectors.py          Comparação nos IDs comuns sem reexecutar modelos
+  lab_admin.py                  Administração local do ledger SQLite (init, issue-code, enable, disable, asr)
+  lab_backup.py                 Backup online consistente do SQLite WAL
+  verify_deployment.py          Auditoria offline de modelos, runtime CPU e SQLite
+  railway_bootstrap.py          Bootstrap idempotente do volume /data no Railway
+tests/                          Suíte automatizada (pytest + Starlette TestClient)
+docs/                           Documentação, relatórios experimentais e guias
+models/                         Artefato versionado do Baseline e diretório local do PG2
+data/                           Dados brutos, preparados e avaliações locais (não versionados)
 ```
 
-Acesse `http://localhost:8501`. Para testar a simulação local offline na aba
-Chat pela `.venv`, defina `PROMPT_SENTRY_LAB_ALLOW_LOCAL_SIMULATION=true` no
-`.env` local (nunca habilite chamada paga sem autorização explícita).
+---
 
-### Preparação para deploy na nuvem (Hetzner Ubuntu 24.04 AMD64 / Oracle ARM64)
+## Reprodutibilidade via CLI e Testes
 
-A Fase 4A e os ajustes de AMD64 preparam o projeto para hospedagem em VPS Linux
-(`x86_64` na Hetzner Cloud com Ubuntu 24.04, ou `aarch64` na Oracle Cloud Always Free),
-sem realizar deploy remoto ou chamadas reais à LLM:
+```powershell
+# Verificação do ambiente e sintaxe
+& .\.venv\Scripts\python.exe -m pip check
+& .\.venv\Scripts\python.exe -m compileall -q app.py prompt_sentry scripts
 
-- Dependências de produção fixadas para `linux/amd64` em [requirements-prod-linux-amd64.txt](requirements-prod-linux-amd64.txt) e para `linux/arm64` em [requirements-prod-linux-arm64.txt](requirements-prod-linux-arm64.txt).
-- Containerização em [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), [docker-compose.yml](docker-compose.yml) (uso local na porta `127.0.0.1:8501`) e [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml) (produção com Caddy HTTPS, porta 8501 não exposta publicamente e rede interna `backend` com `internal: true`).
-- Comando futuro em produção (Hetzner Ubuntu 24.04 AMD64): `docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod up -d --build`.
-- Reverse proxy HTTPS em [deploy/caddy/Caddyfile](deploy/caddy/Caddyfile) (Caddy `2.11.9-alpine`) e modelo sem segredos em [deploy/.env.prod.example](deploy/.env.prod.example).
-- Scripts operacionais offline: [scripts/verify_deployment.py](scripts/verify_deployment.py) e [scripts/lab_backup.py](scripts/lab_backup.py).
-- Guia operacional completo: [deploy na Oracle Cloud](docs/deployment_oracle.md). Build Docker real em máquina com Docker Engine permanece pendente onde o Docker não estiver instalado.
+# Suíte automatizada padrão (offline, sem exigir pesos locais do Prompt Guard)
+& .\.venv\Scripts\python.exe -m pytest -q
 
-## Desenvolvimento e próximos passos
+# Suíte completa incluindo testes de integração offline com os pesos reais locais
+& .\.venv\Scripts\python.exe -m pytest -q --run-model-integration
+```
 
-Leia [AGENTS.md](AGENTS.md) antes de cada tarefa. Faça commits locais após etapas
-validadas com Conventional Commits, preserve alterações preexistentes e revise o
-conteúdo preparado. Ambientes, segredos, dados e pesos ficam fora do histórico.
-O nome GitHub planejado é `prompt-sentry`; criação, remote e publicação exigem
-autorização explícita.
-
-Próximas etapas: investigar generalização semântica e português com dados
-independentes e revisar ambiguidades de anotação. Calibração, fine-tuning e
-execução de experimentos reais de LLM exigem tarefas/autorização futuras. O cliente
-configurável já está preparado; o teste final atual dos detectores não será usado
-para ajustes.
+Documentação adicional em [docs/](docs/):
+- [Escopo da PoC](docs/scope.md)
+- [Arquitetura técnica](docs/architecture.md)
+- [Relatório dos dados (`NeurAlchemy/core`)](docs/dataset_report.md)
+- [Plano e execução da avaliação do Baseline](docs/evaluation_plan.md)
+- [Avaliação e comparação do Prompt Guard 2](docs/prompt_guard_evaluation.md)
+- [Operação e cotas do Laboratório / Chat](docs/llm_lab.md)
+- [Guia completo de deploy no Railway](docs/deployment_railway.md)

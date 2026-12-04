@@ -9,17 +9,20 @@ ausência de proteção, regras e classificadores de prompt injection. Apresenta
 prevista para 04/12/2026. Priorize simplicidade, modularidade, reprodutibilidade e
 execução em CPU no Windows. Não apresente heurísticas como segurança robusta.
 
-A primeira entrega contempla infraestrutura, regras e interface Streamlit. A Fase
-2A adiciona aquisição explícita e preparação de NeurAlchemy/core pela CLI, com
-revisão SHA, preservação dos splits e quarentena rastreável. Treinamento,
-fine-tuning e chamadas reais a LLMs exigem tarefas futuras.
+A primeira entrega contemplou infraestrutura, regras e interface local (hoje em
+Starlette + Uvicorn). A Fase 2A adicionou aquisição explícita e preparação de
+NeurAlchemy/core pela CLI, com revisão SHA, preservação dos splits e quarentena
+rastreável. A versão de entrega inclui Defesa em Camadas (`CascadeDetector`),
+avaliação offline, laboratório da Biblioteca Horizonte e empacotamento Docker/Railway.
 Nunca invente modelos treinados, classificações, métricas ou resultados reais.
 
 ## Organização
 
-- `app.py`: interface Streamlit, sem lógica de detecção.
-- `prompt_sentry/detectors/`: interface comum, regras e adaptadores locais.
-- `prompt_sentry/services/`: pipeline e interface futura de LLM.
+- `app.py`: ponto de entrada ASGI (Starlette + Uvicorn), sem lógica de detecção.
+- `prompt_sentry/web/`: servidor Starlette e interface estática mobile-first.
+- `prompt_sentry/detectors/`: interface comum, regras, baseline, Prompt Guard e cascata.
+- `prompt_sentry/services/`: pipeline e cliente de LLM OpenAI-compatible.
+- `prompt_sentry/lab/`: cenário Biblioteca Horizonte, cotas SQLite WAL e revisão.
 - `prompt_sentry/schemas.py` e `config.py`: contratos tipados e configuração.
 - `scripts/prepare_data.py`: aquisição, auditoria e exportação de dados; demais
   scripts: interfaces futuras de treinamento e avaliação.
@@ -52,7 +55,7 @@ Distinga pontuação heurística, saída do modelo e probabilidade calibrada.
 
 Execute os testes relevantes antes de **cada commit**. Para alterações no código,
 execute `.venv\Scripts\python.exe -m pytest`; para dependências, execute também
-`-m pip check`. Verifique interações Streamlit com AppTest quando aplicável.
+`-m pip check`. Verifique rotas e interface HTTP via Starlette `TestClient` quando aplicável.
 Não faça commits de código sabidamente quebrado sem autorização expressa.
 
 ## Git obrigatório

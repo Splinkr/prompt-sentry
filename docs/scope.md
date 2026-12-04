@@ -13,7 +13,7 @@ A RX 580 não é necessária. Priorizar simplicidade e reprodutibilidade.
 ## Primeira entrega
 
 - Ambiente isolado, estrutura modular e dependências básicas fixadas.
-- Interface Streamlit local com três modos e explicações de indisponibilidade.
+- Interface web local (Starlette + Uvicorn) com modos de proteção e explicações de indisponibilidade.
 - Regras reais ilustrativas em português e inglês e decisão centralizada.
 - Contratos tipados para pontuações, classificação, decisão, estado e latência.
 - Adaptadores locais de baseline/Prompt Guard, contrato de LLM e CLIs preparadas.
@@ -43,7 +43,7 @@ reutilizando as previsões do baseline. Não inclui fine-tuning ou integração 
 
 ## Fase 3B
 
-Laboratório local no Streamlit para a Biblioteca Horizonte fictícia, com cinco
+Laboratório local integrado na aba **Chat** para a Biblioteca Horizonte fictícia, com cinco
 ataques demonstrativos e dois controles, entradas diretas e documentos indiretos.
 Compara dois filtros sobre o mesmo conteúdo; quando ambos liberam, compartilha
 uma resposta real. A camada de API Chat Completions é configurável, permanece
@@ -56,16 +56,15 @@ ASR. Não representa solução de identidade ou segurança para exposição púb
 Ativação futura requer autorização, perfil compatível e condições de cobrança
 adequadas; os limites internos não garantem teto financeiro.
 
-## Fase 4A
+## Fase 4 — Defesa em Camadas, Interface Mobile-First e Deploy Railway
 
-Prepara a configuração de produção para instância Oracle Cloud Always Free
-(`VM.Standard.A1.Flex`, Ubuntu Server 24.04 ARM64, 2 OCPUs, 12 GB RAM, 50 GB,
-somente CPU), com lockfile `linux/arm64`, `Dockerfile`, `docker-compose.yml`,
-reverse proxy Caddy HTTPS, scripts de verificação e backup SQLite WAL e guia
-operacional ([deployment_oracle.md](deployment_oracle.md)). Não realiza deploy
-remoto, contratação de serviços, chamadas reais à LLM ou novas funcionalidades de IA.
-Validações reais de build Docker e execução em hardware `linux/arm64` permanecem
-pendentes para a etapa de implantação na nuvem.
+Consolida a arquitetura **Defesa em Camadas (`CascadeDetector`)** (Regras →
+Baseline TF-IDF com mitigação OOV → Prompt Guard 2 86M com *graceful
+degradation*), migra a interface para **Starlette + Uvicorn** com layout
+mobile-first (`Analisador` e `Chat`), adiciona simulação local offline e modo
+público por IP com cotas SQLite WAL, e empacota o serviço em **Docker Linux
+AMD64 CPU-only** (`requirements-prod-linux-amd64.txt`) pronto para execução local
+e publicação no **Railway** ([deployment_railway.md](deployment_railway.md)).
 
 ## Evolução prevista e exclusões
 
